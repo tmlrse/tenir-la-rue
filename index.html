@@ -430,8 +430,8 @@ const GAME_SPEED=1.15;
 const NET={host:false,guest:false,ok:false,q:[],pq:[],ev(o){if(this.host&&this.ok)this.q.push(o);}};
 let cmd2=null;
 const STREET_X=5.2*SW,LINE_Z=18,SPAWN_Z=-56;
-// les CRS ne s'avancent pas à plus de quelques mètres devant la ligne
-const FRONT_Z=LINE_Z-5;
+// les CRS peuvent avancer jusqu'au passage piéton (z 3 à 7), sans le dépasser
+const FRONT_Z=3;
 const SOLDIER={
   shield:{name:'Boucliers',hp:130,r:.42,w:3,dmg:10,rate:.8,reach:1.45},
   gas:{name:'Lacrymo',hp:70,r:.45,w:2},
