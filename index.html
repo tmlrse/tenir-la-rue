@@ -2123,6 +2123,7 @@ function makeRig(d,OPT){OPT=OPT||{};
     rig.pose=a=>pose(rig,a);
     return rig;
   }
+  const SPIN_ZL=1.35,SPIN_ZR=-1.35;
   function setD(rig,name,list){
     const i=BI[name],q=rig.dq[i];q.set(0,0,0,1);
     for(let k=0;k<list.length;k++){qb.setFromAxisAngle(AX[list[k][0]],list[k][1]);q.premultiply(qb);}
@@ -2154,9 +2155,14 @@ function makeRig(d,OPT){OPT=OPT||{};
     setD(rig,'LeftUpLeg',[['x',thL]]);setD(rig,'RightUpLeg',[['x',thR]]);
     setD(rig,'LeftLeg',[['x',kL]]);setD(rig,'RightLeg',[['x',kR]]);
     setD(rig,'LeftFoot',[['x',fL]]);setD(rig,'RightFoot',[['x',fR]]);
-    setD(rig,'Spine',[['y',-.2*s],['x',.04+mv*.05]]);
-    setD(rig,'Spine1',[['x',.015*Math.sin(tt*2.2)*idle]]);
-    setD(rig,'Head',[['y',.08*s]]);
+    // réaction aux coups : recul du buste et de la tête, qui revient en douceur
+    if(a.flinch>0){rig.fl=Math.max(rig.fl||0,a.flinch);a.flinch=0;}
+    const fl=rig.fl||0;if(fl>0)rig.fl=Math.max(0,fl-dt*3.2);const fe=fl*fl*(3-2*fl);
+    // à l'arrêt : respiration, transfert de poids, regard qui balaie ; en course : buste penché en avant
+    const lean=.04+mv*.05+clamp(((rig.sp||0)-2.6)*.05,0,.1)*mv,look=idle*(.28*Math.sin(tt*.31+rig.ph*5)+.1*Math.sin(tt*.83+rig.ph));
+    setD(rig,'Spine',[['y',-.2*s+.06*Math.sin(tt*.5+rig.ph)*idle],['x',lean-.32*fe]]);
+    setD(rig,'Spine1',[['x',.02*Math.sin(tt*1.7)*idle-.12*fe]]);
+    setD(rig,'Head',[['y',.08*s+look],['x',-.28*fe+.05*Math.sin(tt*.6+rig.ph)*idle]]);
     const sw=a.swing>0?1-a.swing/.3:-1,bob=.04*Math.sin(2*w)*mv;
     if(kind==='gat'){for(const k of (rig.gk||GAT_CFG.cobra).ik){rig.dq[k.iA].copy(k.dA);rig.has[k.iA]=1;rig.dq[k.iF].copy(k.dFl);rig.has[k.iF]=1;}
       if(sw>=0)setD(rig,'Spine1',[['x',-Math.sin(sw*Math.PI)*.08]]);   // recul au tir
@@ -2173,6 +2179,8 @@ function makeRig(d,OPT){OPT=OPT||{};
     }
     if(a.cheer>0&&kind!=='gas'&&kind!=='gat'&&kind!=='prot'){const pu=Math.sin(tt*15+rig.ph);setD(rig,'RightArm',[['z',.35],['x',-2.55+.28*pu]]);setD(rig,'RightForeArm',[['x',-.35-.2*pu]]);setD(rig,'Head',[['x',-.18],['y',.08*s]]);}
     else if(a.cheer>0){setD(rig,'Head',[['x',-.15]]);}
+    // Jojo : bras tendus de chaque côté pendant le coup circulaire (toupie aux deux tonfas)
+    if(a.kind==='unicorn'&&a.spinT>0){setD(rig,'LeftArm',[['z',SPIN_ZL],['x',-.15]]);setD(rig,'LeftForeArm',[['x',-.15]]);setD(rig,'RightArm',[['z',SPIN_ZR],['x',-.15]]);setD(rig,'RightForeArm',[['x',-.15]]);setD(rig,'Spine',[['x',.12]]);}
     const hipP=.028*Math.cos(2*w)*mv-.012*mv+(a.cheer>0?.03*Math.abs(Math.sin(tt*15+rig.ph)):0);
     apply(rig,hipP);
     // vraies animations du modèle en déplacement
@@ -2181,7 +2189,7 @@ function makeRig(d,OPT){OPT=OPT||{};
       if(dt>0)rig.sp+=((ds/dt)-rig.sp)*Math.min(1,dt*6);
       const W=CL.walk,Rn=CL.run||CL.walk,rw=clamp((rig.sp-2.7)/1.3,0,1);
       const phW=((a.walk/1.55)%1+1)%1,phR=((a.walk/2.3)%1+1)%1;
-      const pk=kind==='prot'&&(a.cuffed||a.anim==='push'||(a.swing>0&&rig.sub!=='b')),keepL=kind==='shield'||kind==='gas'||kind==='gat'||pk,keepR=kind==='gas'||kind==='gat'||(kind!=='prot'&&(a.swing>0||a.cheer>0))||pk||(kind==='prot'&&rig.sign&&!a.cuffed&&a.anim!=='flee');
+      const pk=kind==='prot'&&(a.cuffed||a.anim==='push'||(a.swing>0&&rig.sub!=='b')),spn=a.kind==='unicorn'&&a.spinT>0,keepL=kind==='shield'||kind==='gas'||kind==='gat'||pk||spn,keepR=spn||kind==='gas'||kind==='gat'||(kind!=='prot'&&(a.swing>0||a.cheer>0))||pk||(kind==='prot'&&rig.sign&&!a.cuffed&&a.anim!=='flee');
       for(const b of W.bones){
         const nm=d.bones[b].n;
         if(keepL&&/^Left(Arm|ForeArm|Hand)/.test(nm))continue;
@@ -2439,6 +2447,9 @@ function slotLocal(sq,i,n){
 function dmg(a,amount){
   if(!a||a.dying)return;
   if(EDIT.god&&a.side==='f')return;
+  a.flinch=Math.min(1,.45+amount/25);
+  // petit recul physique
+  if(a.kind!=='unicorn'&&!a.boss&&a.side!=='d'){if(a.side==='e')a.z-=Math.min(.22,amount*.012);else a.z=Math.min(LINE_Z-.5,a.z+Math.min(.12,amount*.008));}
   if(a.role==='shield'&&a.squad){if(a.squad.form==='tortue')amount*=.5;else if(a.squad.form==='cercle')amount*=.75;}
   // un intervenant est protégé s'il a un bouclier de sa section juste devant lui, sinon il prend tout
   if(a.role==='interv'&&a.squad){const cov=a.squad.members.some(s=>s.role==='shield'&&!s.dying&&s.z<a.z+.35&&a.z-s.z<2.2&&Math.abs(s.x-a.x)<1.15);amount*=cov?.45:1.5;}
@@ -2548,7 +2559,7 @@ function unicornAct(a,dt){
   if(!t){a.anim=Math.hypot(a.x,a.z-(LINE_Z-2))>3?'run':'walk';stepToward(a,0,LINE_Z-2,4.5,dt);return;}
   faceTo(a,t.x,t.z);if(bd>.95){a.anim=bd>3?'run':'walk';stepToward(a,t.x,t.z,bd>3?4.6:2.4,dt);}else a.anim='idle';
   a.cd-=dt;
-  if(bd<=1.15&&a.cd<=0){a.cd=.32;a.swing=.3;a.lr^=1;SND.hit(t.x,t.z);
+  if(bd<=1.15&&a.cd<=0){a.cd=.42;a.swing=.3;a.spinT=.38;a.lr^=1;SND.hit(t.x,t.z);SND.whoosh&&SND.whoosh(a.x,a.z);
     // coup circulaire : touche tous les manifestants dans un cercle de 0,5 m autour de lui
     const R=a.r+.5;let n=0;
     for(const e of agents){if(e.side!=='e'||e.dying||e.arrested||e.cuffed)continue;if(e!==t&&Math.hypot(e.x-a.x,e.z-a.z)>R+(e.r||.4))continue;
@@ -2929,10 +2940,12 @@ function separate(){
 function animate(a,dt){
   const rg=a.rig;a.g.position.x=a.x;a.g.position.z=a.z;
   let df=a.faceT-a.face;while(df>Math.PI)df-=2*Math.PI;while(df<-Math.PI)df+=2*Math.PI;
-  a.face+=df*Math.min(1,dt*10);a.body.rotation.y=a.face;
-  const k=a.hit>0?1.07:1,sc=(a.kind==='l'?1.32:a.kind==='cmd'?1.1:a.kind==='shield'||a.kind==='gas'||a.kind==='interv'?.97:1);
+  // rotation plus naturelle : vitesse angulaire limitée, avec amorti
+  const tr=df*Math.min(1,dt*8),mx=9*dt;a.face+=clamp(tr,-mx,mx);a.body.rotation.y=a.face;
+  if(a.spinT>0){a.spinT-=dt;const u=1-Math.max(0,a.spinT)/.38;a.body.rotation.y+=u*u*(3-2*u)*Math.PI*2;}
+  const k=1,sc=(a.kind==='l'?1.32:a.kind==='cmd'?1.1:a.kind==='shield'||a.kind==='gas'||a.kind==='interv'?.97:1);
   a.body.scale.set(sc*k*(rg.sc||1),sc/k*(rg.sc||1),sc*k*(rg.sc||1));
-  if(a.down>0){a.body.rotation.x+=(-1.45-a.body.rotation.x)*Math.min(1,dt*12);a.body.rotation.z*=.9;}
+  if(a.down>0){a.body.rotation.x+=(-1.45-a.body.rotation.x)*Math.min(1,dt*7);a.body.rotation.z*=.9;}
   else {const sw=a.swing>0?Math.sin((1-a.swing/.3)*Math.PI):0,fl=a.hit>0?Math.min(1,a.hit/.12):0;
    a.body.rotation.x+=((.16*sw-.22*fl)-a.body.rotation.x)*Math.min(1,dt*18);
    a.body.rotation.z+=((a.hit>0?.07*Math.sin(a.walk*9+a.x):0)-a.body.rotation.z)*Math.min(1,dt*14);}
@@ -4366,7 +4379,8 @@ function guestState(s){
     if(!a.own){a.tx=x;a.tz=z;a.faceT=f;a.netMove=!!(fl&1);}
     if(fl&2)mark(a);else if(a.marked&&a.mk){a.mk.visible=false;}
     a.anim=an;a.hp=hp;a.max=mx||a.max;if(sw>a.swing)a.swing=sw;a.down=dn;a.tt=tt;a.mvForce=mv;a.leaving=!!(fl&64);
-    if(fl&32)a.hit=.12;
+    if(fl&32){if(!(a.hit>0))a.flinch=.6;a.hit=.12;}
+    if(a.kind==='unicorn'&&sw>.25&&!(a.spinT>0))a.spinT=.38;
     if(fl&4){if(!a.arrested){a.arrested=true;a.bar.bar.visible=false;if(a.mk)a.mk.visible=false;}a.arrT=at;}
     if((fl&8)&&!a.dying){a.dying=.7;a.bar.bar.visible=false;}
   }
