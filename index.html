@@ -493,7 +493,7 @@ document.body.appendChild(renderer.domElement);
 const cv=renderer.domElement;
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0x4a3a58,34,118);
-const camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.1,320);
+const camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.25,320);
 let camYaw=0,camZoom=1,shake=0;
 
 // ciel de crépuscule
@@ -1982,14 +1982,18 @@ const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__r
   const BASE='montmartre/';
   // côté gauche : façade px (mur à x=3.8) ; côté droit : façade nx (mur à x=-4.2) ; la rue fait 2×9.7
   const SIDE={px:{dx:-9.7-3.8},nx:{dx:9.7+4.2}};
-  const O=26,PER=32,NCOPY=5;
+  const O=26,PER=32,NCOPY=4,Z_NEAR=36,Z_FAR=O-PER*NCOPY;
   function fail(e){MONTX.failed=true;try{console.warn('Montmartre: repli',e&&e.message||e);}catch(_){}if(typeof montFallback==='function')montFallback();}
+  async function getRaw(){const r=await fetch(BASE+'map.bin');if(!r.ok)throw new Error('http '+r.status);return await r.arrayBuffer();}
   async function loadBin(){
-    const r=await fetch(BASE+'map.bin.gz');if(!r.ok)throw new Error('http '+r.status);
-    const raw=await r.arrayBuffer(),u=new Uint8Array(raw,0,2);
-    if(u[0]!==0x1f||u[1]!==0x8b)return raw;   // déjà décompressé par le serveur
-    if(typeof DecompressionStream==='undefined')throw new Error('pas de DecompressionStream');
-    return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    // version compressée si le navigateur sait la décompresser, sinon le fichier brut
+    if(typeof DecompressionStream==='undefined')return getRaw();
+    try{
+      const r=await fetch(BASE+'map.bin.gz');if(!r.ok)throw new Error('http '+r.status);
+      const raw=await r.arrayBuffer(),u=new Uint8Array(raw,0,2);
+      if(u[0]!==0x1f||u[1]!==0x8b)return raw;   // déjà décompressé par le serveur
+      return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }catch(e){return getRaw();}
   }
   const TL=new THREE.TextureLoader();
   function loadTex(n){return new Promise((ok,ko)=>{TL.load(BASE+n+'.webp',ok,undefined,ko);});}
@@ -1997,16 +2001,16 @@ const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__r
   const CH=['map_fragment','normal_fragment_maps','roughnessmap_fragment','metalnessmap_fragment','emissivemap_fragment'];
   function makeMat(T,rects,alpha){
     // matériaux du fichier : couleur, relief (normal map), rugosité, métal, néons et vitrines éclairées
-    const o={map:T.a,emissiveMap:T.e,emissive:0xffffff,emissiveIntensity:1.5,color:0xdedad4,alphaTest:alpha?.5:0,side:alpha?THREE.DoubleSide:THREE.FrontSide};
+    const o={map:T.a,emissiveMap:T.e,emissive:0xffffff,emissiveIntensity:1.5,color:0xdedad4,alphaTest:alpha?.5:0,side:THREE.DoubleSide};
     // mobile : Phong (relief + reflets légers, moins coûteux) ; ordinateur : PBR complet
     const m=LOW?new THREE.MeshPhongMaterial(Object.assign(o,{normalMap:T.n,specular:0x1c1a18,shininess:14})):new THREE.MeshStandardMaterial(Object.assign(o,{normalMap:T.n,roughnessMap:T.r,metalnessMap:T.r,roughness:1,metalness:.55}));
     m.onBeforeCompile=sh=>{
       sh.uniforms.rects={value:rects};
-      sh.vertexShader='attribute float ai;\nattribute float ao;\nattribute float lm;\nuniform vec4 rects['+rects.length+'];\nvarying vec4 vR;\nvarying vec2 vAL;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n vR=rects[int(ai+.5)];vAL=vec2(ao,lm);');
+      sh.vertexShader='attribute float ai;\nattribute float ao;\nattribute float lm;\nattribute vec3 vc;\nuniform vec4 rects['+rects.length+'];\nvarying vec4 vR;\nvarying vec2 vAL;\nvarying vec3 vC;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n vR=rects[int(ai+.5)];vAL=vec2(ao,lm);vC=vc;');
       let f=sh.fragmentShader.replace('#include <uv_pars_fragment>',THREE.ShaderChunk.uv_pars_fragment+'\n'+ATL);
       for(const c of CH)f=f.replace('#include <'+c+'>',THREE.ShaderChunk[c].replace(/texture2D\( (\w+), vUv \)/g,'atl( $1 )'));
       // occultation ambiante cuite + halo chaud des lanternes du décor
-      f='varying vec2 vAL;\n'+f.replace('vec4 texelColor = atl( map );','vec4 texelColor = atl( map );texelColor.rgb*=vAL.x;')
+      f='varying vec2 vAL;\nvarying vec3 vC;\n'+f.replace('vec4 texelColor = atl( map );','vec4 texelColor = atl( map );texelColor.rgb*=vAL.x*vC;')
         .replace('totalEmissiveRadiance *= emissiveColor.rgb;','totalEmissiveRadiance *= emissiveColor.rgb;\n totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.62,.32)*vAL.y*1.7;');
       sh.fragmentShader=f;
     };
@@ -2038,6 +2042,7 @@ const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__r
       for(let i=0;i<n;i++)for(let j=0;j<3;j++){const k=i*3+j;p[k]=e.lo[j]+(q[k]+32768)/65535*(e.hi[j]-e.lo[j]);}
       const uq=new Int16Array(buf,B+e.uv[0],n*2),uv=new Float32Array(n*2);for(let i=0;i<n*2;i++)uv[i]=uq[i]/512;
       const ai=new Uint8Array(buf,B+e.ai[0],n).slice();
+      if(e.vc)g.setAttribute('vc',new THREE.BufferAttribute(new Uint8Array(buf,B+e.vc[0],n*3).slice(),3,true));
       g.setAttribute('ao',new THREE.BufferAttribute(new Uint8Array(buf,B+e.ao[0],n).slice(),1,true));g.setAttribute('lm',new THREE.BufferAttribute(new Uint8Array(buf,B+e.lm[0],n).slice(),1,true));
       g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setAttribute('ai',new THREE.BufferAttribute(ai,1));
       const on=e.on||0,an=e.an||0,idx=new Uint32Array(on+an);
@@ -2048,7 +2053,7 @@ const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__r
     const LAMPS=H.lamps||[],glow=new THREE.SpriteMaterial({map:typeof puffTex!=='undefined'?puffTex:null,color:0xffb060,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.5,fog:false});
     const lampsAt=(h,dx,dz,rot,z0,z1)=>{for(const l of LAMPS){if((h==='px')!==(l[0]>0))continue;if(l[2]<z0||l[2]>=z1)continue;
       const x=rot?-l[0]:l[0],z=rot?-l[2]:l[2];const sp=new THREE.Sprite(glow);sp.scale.set(2.4,2.4,1);sp.position.set(dx+x,l[1],dz+z);scene.add(sp);MONTX.meshes.push(sp);}};
-    const add=(k,dx,dz,rot)=>{const g=GEO[k];if(!g)return;lampsAt(k.slice(0,2),dx,dz,rot,k[2]==='T'?-4:-36,k[2]==='T'?4:-4);const me=new THREE.Mesh(g,mats);me.position.set(dx,0,dz);if(rot)me.rotation.y=Math.PI;me.receiveShadow=!LOW;me.castShadow=false;me.matrixAutoUpdate=false;me.updateMatrix();scene.add(me);MONTX.meshes.push(me);};
+    const add=(k,dx,dz,rot,ry)=>{const g=GEO[k];if(!g)return;if(ry===undefined)lampsAt(k.slice(0,2),dx,dz,rot,k[2]==='T'?-4:-36,k[2]==='T'?4:-4);const me=new THREE.Mesh(g,mats);me.position.set(dx,0,dz);if(rot)me.rotation.y=Math.PI;if(ry!==undefined)me.rotation.y=ry;me.receiveShadow=!LOW;me.castShadow=false;me.matrixAutoUpdate=false;me.updateMatrix();scene.add(me);MONTX.meshes.push(me);};
     // gauche : px, puis nx retourné, px… ; droite : nx, puis px retourné… (moins de répétition)
     // retourné de 180° : la façade nx (x=-4.2) regarde +x, la façade px (x=3.8) regarde -x ; z' = -z, segment S (z∈[-36,-4]) → [4,36]
     for(const [h,o,s] of[['px','nx',-1],['nx','px',1]]){
@@ -2058,6 +2063,11 @@ const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__r
         else add(o+'L',s*(9.7+(o==='nx'?4.2:3.8)),O-PER*k-36,true);
       }
     }
+    // rue fermée aux deux bouts par une façade du décor posée en travers (plus de vide derrière les fourgons ni au fond)
+    // +90° : (x,z)→(z,-x) → la façade px (x=3.8) regarde -z, le segment z∈[-36,-4] couvre x∈[-16,16]
+    add('pxL',20,Z_NEAR+3.8,false,Math.PI/2);
+    // -90° : (x,z)→(-z,x) → la façade px regarde +z
+    add('pxL',-20,Z_FAR-3.8,false,-Math.PI/2);
     MONTX.ready=true;
   }
   if(typeof fetch!=='function'||typeof location==='undefined'||location.protocol==='file:'){setTimeout(()=>fail('file'),0);return;}
