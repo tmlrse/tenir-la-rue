@@ -853,6 +853,9 @@ function building(x,z,len,h,dep,face){
 }
 // ── Montmartre : façades en relief tirées du décor « Paris – Montmartre » (Le Consulat, épicerie, boutiques, porche) ──
 // chaque morceau : [clé, côté (-1 gauche / +1 droite), sens (1 = sens d'origine), décalage en z]
+// repli si la vraie géométrie (montmartre/map.bin.gz) ne charge pas : façades en relief + immeubles génériques
+let montFbDone=false;
+function montFallback(){if(montFbDone)return;montFbDone=true;
 const MONT_PLACE=[['pxA',-1,1,26.5],['nxB',-1,-1,-69.5],['nxB',1,1,56],['pxC',1,-1,-40],['nxB',1,1,12]];
 const MONT_COVER={'-1':-43.5,'1':-38};
 {
@@ -879,6 +882,7 @@ for(const s of[-1,1]){
     if(!(z<-60&&Math.random()<.12))building(s*(9.7+d/2),z-w/2,w,h,d,s);
     z-=w;
   }
+}
 }
 // barricade en feu au fond + épave
 const pallet=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.1,1.2),stdMat({color:0x6a4a2a}));pallet.position.set(3.2,.55,-44);pallet.rotation.y=-.3;scene.add(pallet);
@@ -1180,38 +1184,7 @@ const flatPlane=new THREE.PlaneGeometry(1,1);flatPlane.rotateX(-Math.PI/2);
     if(f){d.position.set(s*rand(3.6,4.8),.06,z+rand(-.5,.5));d.rotation.set(0,rand(-.6,.6),s*Math.PI/2*.98);}
     else{d.position.set(s*5.3,0,z+rand(-.04,.04));d.rotation.y=rand(-.03,.03);}},true);
 }
-/* ---------- platanes parisiens ---------- */
-{
-  const icoP=(r,color,x,y,z,sx,sy,sz)=>{const g=new THREE.IcosahedronGeometry(r,1),p=g.attributes.position;
-    for(let i=0;i<p.count;i++){const X=p.getX(i),Y=p.getY(i),Z=p.getZ(i),f=1+.16*Math.sin(X*6.1+Y*4.3)*Math.cos(Z*5.7+X*2.1);p.setXYZ(i,X*f,Y*f,Z*f);}
-    g.setIndex(Array.from({length:p.count},(_,i)=>i));return {g,color,pos:[x,y,z],scale:[sx||1,sy||1,sz||1]};};
-  const PAL=[[0xd98a2b,0xe6b23a,0xc4622a,0xb8a23a,0xe0a030],[0xc9b33a,0x9aa83a,0xe0c040,0x7f9a32,0xd8a23a],[0xc4482a,0xd8742a,0xb83a22,0xe09a30,0xa8522a]];
-  const blobs=[[0,4.7,0,1.4],[.95,4.15,.3,1.05],[-.9,4.25,-.2,1.1],[.25,4.05,.98,.98],[-.35,4.15,-.98,1.02],[.55,5.4,-.3,.92],[-.55,5.3,.45,.88],[0,3.75,0,1.0]];
-  const geos=PAL.map(pal=>{
-    const parts=[cy(.14,.22,3.3,0x8f8470,0,1.65,0,8)];
-    for(let k=0;k<9;k++){const a=k*2.4,y=.5+k*.3;parts.push(bx(.11,.22,.03,pick([0xcfc6aa,0x6e6656,0xb5ab8f,0x9a9078]),Math.cos(a)*.18,y,Math.sin(a)*.18,[0,-a+Math.PI/2,0]));}
-    parts.push(cy(.05,.09,1.5,0x7c7262,.45,3.35,0,6,1,1,[0,0,-.75]),cy(.05,.09,1.5,0x7c7262,-.42,3.4,.1,6,1,1,[0,0,.75]),cy(.05,.08,1.3,0x7c7262,0,3.3,.45,6,1,1,[.8,0,0]),cy(.05,.08,1.3,0x7c7262,0,3.3,-.42,6,1,1,[-.8,0,0]));
-    for(const [x,y,z,r] of blobs){const c=new THREE.Color(pick(pal));if(y<4.2)c.multiplyScalar(.82);parts.push(icoP(r,c.getHex(),x,y,z,1,.86,1));}
-    return bake(parts);
-  });
-  const tm=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.95});
-  const spots=[];for(let i=0;i<treeZ.length*2;i++)spots.push([(i%2?1:-1)*6.7,treeZ[i>>1]+4]);
-  geos.forEach((g,v)=>{const mine=spots.filter((_,i)=>i%3===v);
-    inst(g,tm,mine.length,(i,d)=>{d.position.set(mine[i][0],0,mine[i][1]);d.rotation.y=Math.random()*6.3;d.scale.setScalar(rand(.92,1.12));},true);});
-}
-/* ---------- pieds d'arbres et feuilles mortes ---------- */
-{
-  inst(new THREE.CylinderGeometry(.78,.78,.02,12),stdMat({color:0x18191b,metalness:.5,roughness:.6}),treeZ.length*2,(i,d)=>{d.position.set((i%2?1:-1)*6.7,.236,treeZ[i>>1]+4);});
-  const NLf=LOW?140:300,lf=new THREE.PlaneGeometry(.16,.1);lf.rotateX(-Math.PI/2);
-  const leaves=inst(lf,new THREE.MeshStandardMaterial({color:0xffffff,map:leafTex,alphaTest:.5,side:THREE.DoubleSide,roughness:.9}),NLf,(i,d)=>{
-    const t=treeZ[(Math.random()*treeZ.length)|0]+4,s=Math.random()<.5?1:-1;
-    let x=s*6.7+(Math.random()+Math.random()-1)*3.2,z=t+(Math.random()+Math.random()-1)*5;
-    const onWalk=Math.abs(x)>5.75;if(!onWalk&&Math.random()<.5)x=s*rand(4.8,5.4);
-    d.position.set(x,Math.abs(x)>5.75?.233:.014,z);d.rotation.y=Math.random()*6.3;d.scale.setScalar(rand(.7,1.3));});
-  for(let i=0;i<NLf;i++)leaves.setColorAt(i,new THREE.Color(pick([0xc8651b,0xd9962a,0x9a4a1e,0xb8401a,0xe0b030,0x7a5a2a])));
-  if(leaves.instanceColor)leaves.instanceColor.needsUpdate=true;
-}
-
+/* (platanes et feuilles retirés : décor Montmartre) */
 /* ---------- reliefs des façades ---------- */
 {
   const sills=[],lint=[],slabs=[],rails=[],pil=[],fas=[],plq=[],awn=[],cafe=[],pots=[];
@@ -1268,31 +1241,7 @@ const flatPlane=new THREE.PlaneGeometry(1,1);flatPlane.rotateX(-Math.PI/2);
   const bol=[];for(const cz of[5,-34])for(const s of[-1,1])for(const dz of[-3.4,-2.6,2.6,3.4])bol.push([s*5.8,cz+dz]);
   inst(new THREE.CylinderGeometry(.065,.08,.9,8),bronze,bol.length,(i,d)=>{d.position.set(bol[i][0],.67,bol[i][1]);},true);
   inst(new THREE.SphereGeometry(.085,8,6),bronze,bol.length,(i,d)=>{d.position.set(bol[i][0],1.14,bol[i][1]);});
-  // colonnes Morris
-  for(const [x,z] of[[-8.1,7.4],[8.1,-24.5]]){
-    const g=new THREE.Group();g.position.set(x,.225,z);scene.add(g);
-    g.add(mk(new THREE.CylinderGeometry(.66,.7,.35,16),green,1));
-    const body=new THREE.Mesh(new THREE.CylinderGeometry(.56,.56,2.5,20,1,true),new THREE.MeshStandardMaterial({map:posterTex,roughness:.85}));body.position.y=1.6;body.castShadow=!LOW;g.add(body);
-    const r1=mk(new THREE.CylinderGeometry(.66,.62,.22,16),green);r1.position.y=2.95;g.add(r1);
-    const dome=mk(new THREE.SphereGeometry(.62,16,8,0,Math.PI*2,0,Math.PI/2),green,1);dome.position.y=3.05;dome.scale.y=.75;g.add(dome);
-    const fin=mk(new THREE.ConeGeometry(.08,.4,8),green);fin.position.y=3.7;g.add(fin);
-  }
-  // abribus
-  {
-    const g=new THREE.Group();g.position.set(8.05,.225,21.5);scene.add(g);
-    const fr=stdMat({color:0x50555c,metalness:.6,roughness:.35});
-    for(const [x,z] of[[-.6,-1.6],[-.6,1.6],[.6,-1.6],[.6,1.6]]){const p=mk(new THREE.BoxGeometry(.07,2.4,.07),fr,1);p.position.set(x,1.2,z);g.add(p);}
-    const roof=mk(new THREE.BoxGeometry(1.6,.1,3.6),fr,1);roof.position.y=2.45;g.add(roof);
-    const glass=new THREE.MeshStandardMaterial({color:0xaac8e0,transparent:true,opacity:.22,roughness:.05,metalness:.1,envMapIntensity:1.8,depthWrite:false,side:THREE.DoubleSide});
-    const back=new THREE.Mesh(new THREE.PlaneGeometry(3.2,2.1),glass);back.rotation.y=Math.PI/2;back.position.set(.6,1.25,0);g.add(back);
-    for(const z of[-1.6,1.6]){const sd=new THREE.Mesh(new THREE.PlaneGeometry(1.15,2.1),glass);sd.position.set(0,1.25,z);g.add(sd);}
-    const ad=new THREE.Mesh(new THREE.BoxGeometry(.12,1.75,1.15),[fr,fr,fr,fr,new THREE.MeshStandardMaterial({map:adTex,emissiveMap:adTex,emissive:0xffffff,emissiveIntensity:.9}),new THREE.MeshStandardMaterial({map:adTex,emissiveMap:adTex,emissive:0xffffff,emissiveIntensity:.9})]);
-    ad.rotation.y=Math.PI/2;ad.position.set(0,1.15,1.6);g.add(ad);
-    const bench=mk(new THREE.BoxGeometry(.4,.06,2.2),fr);bench.position.set(.35,.5,-.3);g.add(bench);
-  }
-  // bancs
-  const bench=bake([bx(.42,.05,1.8,0x6a4a2a,0,.46,0),bx(.05,.36,1.8,0x6a4a2a,.2,.72,0),bx(.4,.46,.06,0x1e2a22,0,.23,-.8),bx(.4,.46,.06,0x1e2a22,0,.23,.8)]);
-  for(const [x,z,r] of[[-8.7,-3,Math.PI],[8.7,9,0],[-8.7,25,Math.PI]]){const m=mk(bench,0,1);m.position.set(x,.225,z);m.rotation.y=r;scene.add(m);}
+  // (colonnes Morris, abribus et bancs retirés : décor Montmartre)
   // feux tricolores
   const tl=bake([cy(.06,.07,3.2,0x202422,0,1.6,0,7),bx(.3,.85,.25,0x1a1c1e,0,3.0,.12),bx(.32,.05,.1,0x1a1c1e,0,3.28,.28)]);
   const lights=[];
@@ -2024,6 +1973,71 @@ function mergeSprites(){
 }
 const MERGED=[mergeStatic(),mergeInGroups(),mergeSprites()];
 lambertize(scene);
+/* ── Montmartre : vraie géométrie du décor « Paris – Montmartre » (fichier fourni), chargée à part ──
+   montmartre/map.bin.gz : moitiés du pâté de maisons (px = côté Consulat, nx = côté épicerie), segments S (rue droite), T (terrasse), L (rue droite allégée)
+   montmartre/atlas.webp : atlas de toutes les textures du décor */
+const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__rinfo=()=>[renderer.info.render.calls,renderer.info.render.triangles];
+(function(){
+  const BASE='montmartre/';
+  // côté gauche : façade px (mur à x=3.8) ; côté droit : façade nx (mur à x=-4.2) ; la rue fait 2×9.7
+  const SIDE={px:{dx:-9.7-3.8},nx:{dx:9.7+4.2}};
+  const O=26,PER=32,NCOPY=5;
+  function fail(e){MONTX.failed=true;try{console.warn('Montmartre: repli',e&&e.message||e);}catch(_){}if(typeof montFallback==='function')montFallback();}
+  async function loadBin(){
+    const r=await fetch(BASE+'map.bin.gz');if(!r.ok)throw new Error('http '+r.status);
+    const raw=await r.arrayBuffer(),u=new Uint8Array(raw,0,2);
+    if(u[0]!==0x1f||u[1]!==0x8b)return raw;   // déjà décompressé par le serveur
+    if(typeof DecompressionStream==='undefined')throw new Error('pas de DecompressionStream');
+    return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
+  function loadTex(){return new Promise((ok,ko)=>{new THREE.TextureLoader().load(BASE+'atlas.webp',ok,undefined,ko);});}
+  function makeMat(tex,rects,alpha){
+    const m=new THREE.MeshLambertMaterial({map:tex,color:0xd6d2cc,alphaTest:alpha?.5:0,side:alpha?THREE.DoubleSide:THREE.FrontSide});
+    const NR=rects.length;
+    m.onBeforeCompile=sh=>{
+      sh.uniforms.rects={value:rects};
+      sh.vertexShader='attribute float ai;\nuniform vec4 rects['+NR+'];\nvarying vec4 vR;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n vR=rects[int(ai+.5)];');
+      sh.fragmentShader='varying vec4 vR;\n'+sh.fragmentShader.replace('#include <map_fragment>',
+        '#ifdef USE_MAP\n vec2 fu=fract(vUv);vec2 auv=vR.xy+fu*vR.zw;\n#if __VERSION__>=300\n vec4 texelColor=textureGrad(map,auv,dFdx(vUv)*vR.zw,dFdy(vUv)*vR.zw);\n#else\n vec4 texelColor=texture2D(map,auv);\n#endif\n texelColor=mapTexelToLinear(texelColor);diffuseColor*=texelColor;\n#endif');
+    };
+    m.customProgramCacheKey=()=>'montx'+(alpha?'a':'o');
+    return m;
+  }
+  function build(buf,tex){
+    const dv=new DataView(buf),hl=dv.getUint32(0,true);
+    const H=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,hl))),B=4+hl;
+    const rects=H.rects.map(r=>new THREE.Vector4(r[0],r[1],r[2],r[3]));
+    tex.flipY=false;tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;
+    tex.anisotropy=Math.min(4,renderer.capabilities&&renderer.capabilities.getMaxAnisotropy?renderer.capabilities.getMaxAnisotropy():1);tex.needsUpdate=true;
+    const mats=[makeMat(tex,rects,false),makeMat(tex,rects,true)];
+    const GEO={};
+    for(const e of H.meshes){
+      const g=new THREE.BufferGeometry(),n=e.n;
+      const q=new Int16Array(buf,B+e.p[0],n*3),p=new Float32Array(n*3);
+      for(let i=0;i<n;i++)for(let j=0;j<3;j++){const k=i*3+j;p[k]=e.lo[j]+(q[k]+32768)/65535*(e.hi[j]-e.lo[j]);}
+      const uq=new Int16Array(buf,B+e.uv[0],n*2),uv=new Float32Array(n*2);for(let i=0;i<n*2;i++)uv[i]=uq[i]/512;
+      const ai=new Uint8Array(buf,B+e.ai[0],n).slice();
+      g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setAttribute('ai',new THREE.BufferAttribute(ai,1));
+      const on=e.on||0,an=e.an||0,idx=new Uint32Array(on+an);
+      if(on)idx.set(new Uint32Array(buf,B+e.o[0],on),0);if(an)idx.set(new Uint32Array(buf,B+e.a[0],an),on);
+      g.setIndex(new THREE.BufferAttribute(idx,1));if(on)g.addGroup(0,on,0);if(an)g.addGroup(on,an,1);
+      g.computeVertexNormals();g.computeBoundingSphere();GEO[e.name]=g;
+    }
+    const add=(k,dx,dz,rot)=>{const g=GEO[k];if(!g)return;const me=new THREE.Mesh(g,mats);me.position.set(dx,0,dz);if(rot)me.rotation.y=Math.PI;me.receiveShadow=!LOW;me.castShadow=false;me.matrixAutoUpdate=false;me.updateMatrix();scene.add(me);MONTX.meshes.push(me);};
+    // gauche : px, puis nx retourné, px… ; droite : nx, puis px retourné… (moins de répétition)
+    // retourné de 180° : la façade nx (x=-4.2) regarde +x, la façade px (x=3.8) regarde -x ; z' = -z, segment S (z∈[-36,-4]) → [4,36]
+    for(const [h,o,s] of[['px','nx',-1],['nx','px',1]]){
+      add(h+'T',SIDE[h].dx,O);add(h+'S',SIDE[h].dx,O);
+      for(let k=1;k<NCOPY;k++){
+        if(k%2===0)add(h+'L',SIDE[h].dx,O-PER*k);
+        else add(o+'L',s*(9.7+(o==='nx'?4.2:3.8)),O-PER*k-36,true);
+      }
+    }
+    MONTX.ready=true;
+  }
+  if(typeof fetch!=='function'||typeof location==='undefined'||location.protocol==='file:'){setTimeout(()=>fail('file'),0);return;}
+  Promise.all([loadBin(),loadTex()]).then(([b,t])=>{try{build(b,t);}catch(e){fail(e);}}).catch(fail);
+})();
 /* ======================= MODÈLE CRS (Meshy, squelette Mixamo) ======================= */
 // même squelette Mixamo pour les CRS et les manifestants : une fabrique pour les deux modèles
 function makeRig(d,OPT){OPT=OPT||{};
