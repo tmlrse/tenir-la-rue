@@ -2093,7 +2093,35 @@ const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__r
     const LAMPS=H.lamps||[],glow=new THREE.SpriteMaterial({map:typeof puffTex!=='undefined'?puffTex:null,color:0xffb060,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.5,fog:false});
     const lampsAt=(h,dx,dz,rot,z0,z1)=>{for(const l of LAMPS){if((h==='px')!==(l[0]>0))continue;if(l[2]<z0||l[2]>=z1)continue;
       const x=rot?-l[0]:l[0],z=rot?-l[2]:l[2];const sp=new THREE.Sprite(glow);sp.scale.set(2.4,2.4,1);sp.position.set(dx+x,l[1],dz+z);scene.add(sp);MONTX.meshes.push(sp);}};
-    const add=(k,dx,dz,rot,ry,vr)=>{const g=GEO[k];if(!g)return;const mats=MV[vr||0];if(ry===undefined)lampsAt(k.slice(0,2),dx,dz,rot,k[2]==='T'?-4:-36,k[2]==='T'?4:-4);const me=new THREE.Mesh(g,mats);me.position.set(dx,0,dz);if(rot)me.rotation.y=Math.PI;if(ry!==undefined)me.rotation.y=ry;me.receiveShadow=!LOW;me.castShadow=false;me.matrixAutoUpdate=false;me.updateMatrix();scene.add(me);MONTX.meshes.push(me);};
+
+    // ── commerces : carottes de buraliste devant « Tabac Presse », ardoise du menu devant « La Bonne Franquette » ──
+    const SIGNS={px:{w:3.8,a:[-10.9,-5.35],b:[-21.7,-16.4]},nx:{w:-4.1,a:[-10.2,-5.0],b:[-21.4,-15.9]}};
+    const cv=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;};
+    const carTex=cv(128,256,(g,w,h)=>{g.fillStyle='#c4161c';g.beginPath();g.moveTo(w/2,0);g.lineTo(w,h/2);g.lineTo(w/2,h);g.lineTo(0,h/2);g.closePath();g.fill();
+      g.strokeStyle='#7a0a0e';g.lineWidth=6;g.stroke();g.fillStyle='#fff';g.font='bold 30px Arial,Helvetica,sans-serif';g.textAlign='center';g.textBaseline='middle';
+      'TABAC'.split('').forEach((ch,i)=>g.fillText(ch,w/2,h/2+(i-2)*30));});
+    const carMat=new THREE.MeshLambertMaterial({map:carTex,transparent:true,alphaTest:.5,side:THREE.DoubleSide,emissive:0xff2a20,emissiveMap:carTex,emissiveIntensity:.55});
+    const darkMat=new THREE.MeshLambertMaterial({color:0x1a1a1a});
+    const ardTex=cv(256,384,(g,w,h)=>{g.fillStyle='#5a3a22';g.fillRect(0,0,w,h);g.fillStyle='#1f2622';g.fillRect(14,14,w-28,h-28);
+      g.fillStyle='rgba(255,255,255,.06)';for(let i=0;i<40;i++)g.fillRect(14+Math.random()*(w-40),14+Math.random()*(h-40),30,2);
+      const F='"Chalkboard SE","Marker Felt","Comic Sans MS",cursive';g.fillStyle='#f4f1e6';g.textAlign='center';
+      g.font='bold 34px '+F;g.fillText('MENU',w/2,58);g.font='18px '+F;g.fillStyle='#ffd27a';g.fillText('La Bonne Franquette',w/2,86);
+      g.fillStyle='#f4f1e6';g.font='17px '+F;g.textAlign='left';
+      [['Plat du jour','14€'],['Bœuf bourguignon','16€'],['Croque-monsieur','9€'],['Soupe à l\'oignon','8€'],['Tarte Tatin','6€'],['Café','1,80€']].forEach(([a,b],i)=>{g.fillText(a,28,130+i*36);g.textAlign='right';g.fillText(b,w-28,130+i*36);g.textAlign='left';});
+      g.strokeStyle='#f4f1e6';g.lineWidth=1.5;g.beginPath();g.moveTo(40,100);g.lineTo(w-40,100);g.stroke();});
+    const ardMat=new THREE.MeshLambertMaterial({map:ardTex}),woodMat=new THREE.MeshLambertMaterial({color:0x5a3a22});
+    function carotte(x,y,z,o){const G=new THREE.Group();
+      const body=new THREE.Mesh(new THREE.PlaneGeometry(.5,1),carMat);body.rotation.y=Math.PI/2;body.position.x=o*.62;G.add(body);   // de chant : visible en remontant la rue
+      const bar=new THREE.Mesh(new THREE.BoxGeometry(.4,.04,.04),darkMat);bar.position.set(o*.2,.42,0);G.add(bar);
+      const pl=new THREE.Mesh(new THREE.BoxGeometry(.04,.22,.14),darkMat);pl.position.set(0,.42,0);G.add(pl);
+      G.position.set(x,y,z);scene.add(G);MONTX.meshes.push(G);}
+    function ardoise(x,z){const G=new THREE.Group();
+      for(const s of[-1,1]){const b=new THREE.Mesh(new THREE.BoxGeometry(.62,.9,.03),[woodMat,woodMat,woodMat,woodMat,ardMat,ardMat]);b.position.set(0,.47,s*.13);b.rotation.x=s*.27;G.add(b);}
+      G.position.set(x,.225,z);G.rotation.y=(Math.random()-.5)*.3;scene.add(G);MONTX.meshes.push(G);}
+    const shops=(h,dx,dz,rot)=>{const S=SIGNS[h],o0=h==='px'?1:-1,o=rot?-o0:o0,wx=dx+(rot?-S.w:S.w);
+      for(const z of S.a)carotte(wx,4.15,dz+(rot?-z:z),o);
+      for(const z of S.b)ardoise(wx+o*1.05,dz+(rot?-z:z));};
+    const add=(k,dx,dz,rot,ry,vr)=>{const g=GEO[k];if(!g)return;const mats=MV[vr||0];if(vr===2&&ry===undefined&&k[2]!=='T')shops(k.slice(0,2),dx,dz,rot);if(ry===undefined)lampsAt(k.slice(0,2),dx,dz,rot,k[2]==='T'?-4:-36,k[2]==='T'?4:-4);const me=new THREE.Mesh(g,mats);me.position.set(dx,0,dz);if(rot)me.rotation.y=Math.PI;if(ry!==undefined)me.rotation.y=ry;me.receiveShadow=!LOW;me.castShadow=false;me.matrixAutoUpdate=false;me.updateMatrix();scene.add(me);MONTX.meshes.push(me);};
     // gauche : px, puis nx retourné, px… ; droite : nx, puis px retourné… (moins de répétition)
     // retourné de 180° : la façade nx (x=-4.2) regarde +x, la façade px (x=3.8) regarde -x ; z' = -z, segment S (z∈[-36,-4]) → [4,36]
     // le vrai Consulat une seule fois (à gauche, terrasse près de la ligne) ; ailleurs, enseignes changées
