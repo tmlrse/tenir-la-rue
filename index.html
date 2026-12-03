@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -884,6 +885,17 @@ for(const s of[-1,1]){
     z-=w;
   }
 }
+}
+// rue fermée aux deux bouts quoi qu'il arrive (même si la map Montmartre ne charge pas) : immeubles en travers
+{
+  const fd=facadeTex(1,false),fe=facadeTex(1,true);
+  for(const [z0,dir] of[[37.2,-1],[-103.5,1]]){
+    const len=60,h=22,dep=14,geo=new THREE.BoxGeometry(len,h,dep),uv=geo.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*len/8,uv.getY(i)*h/6.4);
+    const fm=stdMat({map:fd,emissiveMap:fe,emissive:0xffffff,emissiveIntensity:1.1,color:0xe6d6c2});fd.wrapS=fd.wrapT=fe.wrapS=fe.wrapT=THREE.RepeatWrapping;
+    const b=new THREE.Mesh(geo,[fm,fm,stdMat({color:0x3a3f4c}),fm,fm,fm]);b.position.set(0,h/2,z0-dir*dep/2);scene.add(b);
+    const g=new THREE.Mesh(new THREE.PlaneGeometry(60,30),stdMat({color:0x23222a}));g.rotation.x=-Math.PI/2;g.position.set(0,.01,z0-dir*15);scene.add(g);
+  }
 }
 // barricade en feu au fond + épave
 const pallet=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.1,1.2),stdMat({color:0x6a4a2a}));pallet.position.set(3.2,.55,-44);pallet.rotation.y=-.3;scene.add(pallet);
@@ -1979,24 +1991,24 @@ lambertize(scene);
    montmartre/atlas.webp : atlas de toutes les textures du décor */
 const MONTX={ready:false,failed:false,meshes:[]};window.__MONTX=MONTX;window.__rinfo=()=>[renderer.info.render.calls,renderer.info.render.triangles];
 (function(){
-  const BASE='montmartre/';
+  const BASE='montmartre/',V='?v=7';
   // côté gauche : façade px (mur à x=3.8) ; côté droit : façade nx (mur à x=-4.2) ; la rue fait 2×9.7
   const SIDE={px:{dx:-9.7-3.8},nx:{dx:9.7+4.2}};
   const O=26,PER=32,NCOPY=4,Z_NEAR=36,Z_FAR=O-PER*NCOPY;
   function fail(e){MONTX.failed=true;try{console.warn('Montmartre: repli',e&&e.message||e);}catch(_){}if(typeof montFallback==='function')montFallback();}
-  async function getRaw(){const r=await fetch(BASE+'map.bin');if(!r.ok)throw new Error('http '+r.status);return await r.arrayBuffer();}
+  async function getRaw(){const r=await fetch(BASE+'map.bin'+V);if(!r.ok)throw new Error('http '+r.status);return await r.arrayBuffer();}
   async function loadBin(){
     // version compressée si le navigateur sait la décompresser, sinon le fichier brut
     if(typeof DecompressionStream==='undefined')return getRaw();
     try{
-      const r=await fetch(BASE+'map.bin.gz');if(!r.ok)throw new Error('http '+r.status);
+      const r=await fetch(BASE+'map.bin.gz'+V);if(!r.ok)throw new Error('http '+r.status);
       const raw=await r.arrayBuffer(),u=new Uint8Array(raw,0,2);
       if(u[0]!==0x1f||u[1]!==0x8b)return raw;   // déjà décompressé par le serveur
       return await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     }catch(e){return getRaw();}
   }
   const TL=new THREE.TextureLoader();
-  function loadTex(n){return new Promise((ok,ko)=>{TL.load(BASE+n+'.webp',ok,undefined,ko);});}
+  function loadTex(n){return new Promise((ok,ko)=>{TL.load(BASE+n+'.webp'+V,ok,undefined,ko);});}
   const ATL='varying vec4 vR;\nvec4 atl(sampler2D t){vec2 f=fract(vUv);vec2 a=vR.xy+f*vR.zw;\n#if __VERSION__>=300\nreturn textureGrad(t,a,dFdx(vUv)*vR.zw,dFdy(vUv)*vR.zw);\n#else\nreturn texture2D(t,a);\n#endif\n}\n';
   const CH=['map_fragment','normal_fragment_maps','roughnessmap_fragment','metalnessmap_fragment','emissivemap_fragment'];
   function makeMat(T,rects,alpha){
