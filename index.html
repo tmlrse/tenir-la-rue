@@ -359,10 +359,23 @@ body.m3d #bossBar{display:none!important}
 body.m3d #edTog,body.m3d #edPanel{display:none!important}
 #box #mEd{position:absolute;right:14px;bottom:12px;width:34px;height:34px;padding:0;border-radius:50%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);font-size:14px;line-height:1;opacity:.55;box-shadow:none}
 #box{position:relative}
+
+/* ── intro cinématique ── */
+#cine{position:fixed;inset:0;z-index:45;pointer-events:none;display:none}
+#cine .cb{position:absolute;left:0;right:0;height:11vh;background:#000;transition:transform 1s ease}
+#cine .cb.t{top:0;transform:translateY(-100%)}#cine .cb.b{bottom:0;transform:translateY(100%)}
+#cine.on .cb{transform:none}
+#cineCap{position:absolute;left:13%;right:15%;bottom:calc(11vh + 18px);text-align:center;color:#f4f0e6;font:600 clamp(15px,2.5vw,25px)/1.35 Inter,system-ui,sans-serif;letter-spacing:.01em;text-shadow:0 2px 10px #000,0 0 2px #000;opacity:0;transition:opacity .7s ease}
+#cineTitle{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%) scale(1.06);text-align:center;color:#fff;font:400 clamp(54px,11vw,128px)/.9 "Bebas Neue",Impact,sans-serif;letter-spacing:.08em;text-shadow:0 4px 30px rgba(0,0,0,.85);opacity:0;transition:opacity 1.2s ease,transform 4s ease}
+#cineTitle small{display:block;font:700 clamp(11px,1.5vw,15px)/1 Inter,system-ui,sans-serif;letter-spacing:.42em;color:#ffd166;margin-top:14px}
+#cineTitle.on{opacity:1;transform:translateY(-50%) scale(1)}
+#cineSkip{pointer-events:auto;position:absolute;right:max(16px,env(safe-area-inset-right));bottom:calc(11vh + 14px);padding:8px 16px;border-radius:20px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font:600 14px Inter,system-ui,sans-serif;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#cineMute{pointer-events:auto;position:absolute;left:max(16px,env(safe-area-inset-left));bottom:calc(11vh + 14px);width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font-size:17px}
 </style>
 </head>
 <body>
 <div id="vig"></div><div id="hurt"></div>
+<div id="cine"><div class="cb t"></div><div class="cb b"></div><div id="cineCap"></div><div id="cineTitle">TENIR LA RUE<small>3<sup>e</sup> SECTION · PARIS</small></div><button id="cineMute">🔊</button><button id="cineSkip">Passer ›</button></div>
 <div id="hud">
   <div id="stats" class="glass">
     <div class="hw"><span class="bb">VAGUE <span id="wave">0</span></span><i class="bar" title="Ligne"><u id="cohFill"></u></i></div>
@@ -3309,7 +3322,9 @@ function startGame(){
   if(typeof menuStage==='function')menuStage(false);
   reset();phase='prep';prepT=0;paused=false;curScen=planWave(1);
   $('overlay').style.display='none';buildChips();if(typeof closeShop==='function')closeShop();try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}
-  introT=INTRO_LEN;cheerT=0;spawnIntroCrowd();spawnPress();setRain(Math.random()<.35);
+  introT=INTRO_LEN+CINE_LEN;cheerT=0;spawnIntroCrowd();spawnPress();setRain(Math.random()<.35);cineStart();
+}
+function introShout(){
   say(['Section 3, en position !','Cette rue, c\'est la nôtre. On la tient.','Boucliers serrés. On ne recule pas d\'un mètre !','Personne ne passe ! Compris ?'],()=>{if(!live())return;cheerT=2.6;troopShout(3);vibe(40);});
 }
 // ── Scénarios de vague : chaque manche a sa menace et sa parade ──
@@ -3376,7 +3391,7 @@ function endGame(win,msg){
 }
 function update(dt){
   budget+=CFG.income*dt;
-  gT+=dt;cheerT=Math.max(0,cheerT-dt);introT=Math.max(0,introT-dt);ambTick(dt);updatePops(dt);
+  gT+=dt;cheerT=Math.max(0,cheerT-dt);{const pi=introT;introT=Math.max(0,introT-dt);if(pi>INTRO_LEN&&introT<=INTRO_LEN)introShout();}ambTick(dt);updatePops(dt);
   if(phase==='prep'){prepT+=dt;}
   else if(phase==='wave'){spawnT-=dt;if(spawnT<=0&&queue.length){makeEnemy(queue.shift());spawnT=queue.length?queue[0].wait:0;}}
   updateSquads(dt);updateUnicorn(dt);updateAgents(dt);updateClouds(dt);updateProjs(dt);updateGrounded(dt);updateFires(dt);updateRings(dt);updateParticles(dt);
@@ -3803,10 +3818,87 @@ function bossHud(){
   if(info){el.querySelector('b').textContent=info[0];el.querySelector('.f').style.width=Math.max(0,100*info[1]/info[2])+'%';}
 }
 let netBoss=null;
+
+/* ======================= INTRO CINÉMATIQUE (narration) ======================= */
+const CINE_LEN=31;
+const CINE_LINES=[
+  [0.8,4.6,'Paris. Un samedi soir de décembre.'],
+  [5.0,9.4,'Depuis des semaines, la colère gronde dans les rues de la capitale.'],
+  [9.8,14.2,'Ce soir, des milliers de manifestants marchent vers le centre.'],
+  [14.6,18.8,'Parmi eux, des casseurs. Ils sont venus chercher l\'affrontement.'],
+  [19.2,23.0,'Face à eux : la 3e section. Quatre hommes, des boucliers…'],
+  [23.3,25.8,'…et un commandant. Vous.'],
+  [26.0,29.6,'Votre mission : tenir la rue. Coûte que coûte.']];
+const CINE_TITLE=[27.6,31];
+let cineSaid=new Set(),cineMuted=false,cineMus=null,cineBoom=false;
+try{cineMuted=localStorage.getItem('tlr_cine_mute')==='1';}catch(e){}
+function cineTime(){return introT>INTRO_LEN?CINE_LEN-(introT-INTRO_LEN):-1;}
+function cineSpeak(txt){
+  if(cineMuted||!window.speechSynthesis)return;
+  try{const u=new SpeechSynthesisUtterance(txt.replace(/…/g,'...'));u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=.9;u.pitch=.8;u.volume=1;speechSynthesis.speak(u);}catch(e){}
+}
+function startCineMusic(){
+  if(!AC||cineMus)return;
+  try{const t=AC.currentTime,g=AC.createGain(),lp=AC.createBiquadFilter();
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.07,t+5);g.connect(AC.destination);
+    lp.type='lowpass';lp.frequency.setValueAtTime(300,t);lp.frequency.linearRampToValueAtTime(1500,t+CINE_LEN-3);lp.Q.value=2;lp.connect(g);
+    const os=[[55,'sawtooth'],[55.35,'sawtooth'],[82.4,'triangle'],[110.3,'sawtooth'],[164.8,'triangle']].map(([f,ty])=>{const o=AC.createOscillator();o.type=ty;o.frequency.value=f;o.connect(lp);o.start(t);return o;});
+    // battement sourd toutes les 1,6 s, qui accélère
+    const beats=[];for(let b=2,k=0;b<CINE_LEN-2;k++){beats.push(b);b+=Math.max(.7,1.6-k*.05);}
+    for(const b of beats){const o=AC.createOscillator(),bg=AC.createGain();o.type='sine';o.frequency.setValueAtTime(62,t+b);o.frequency.exponentialRampToValueAtTime(34,t+b+.3);
+      bg.gain.setValueAtTime(.0001,t+b);bg.gain.linearRampToValueAtTime(.22,t+b+.02);bg.gain.exponentialRampToValueAtTime(.0005,t+b+.45);o.connect(bg);bg.connect(g);o.start(t+b);o.stop(t+b+.5);}
+    cineMus={g,os};
+  }catch(e){cineMus=null;}
+}
+function stopCineMusic(){
+  if(!cineMus)return;const m=cineMus;cineMus=null;
+  try{const t=AC.currentTime;m.g.gain.cancelScheduledValues(t);m.g.gain.setValueAtTime(m.g.gain.value,t);m.g.gain.linearRampToValueAtTime(0,t+1.5);for(const o of m.os)o.stop(t+1.6);}catch(e){}
+}
+function cineStart(){
+  cineSaid=new Set();cineBoom=false;
+  try{if(window.speechSynthesis){speechSynthesis.cancel();if(!cineMuted)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}}catch(e){}  // débloque la voix sur iPhone (dans le geste du joueur)
+  startCineMusic();$('cineMute').textContent=cineMuted?'🔇':'🔊';
+}
+function cineSkip(){
+  if(introT>INTRO_LEN){introT=INTRO_LEN+.001;try{speechSynthesis.cancel();}catch(e){}stopCineMusic();}
+}
+function cineUI(){
+  const el=$('cine'),t=live()?cineTime():-1;
+  if(t<0){if(el.style.display!=='none'){el.style.display='none';el.classList.remove('on');$('cineTitle').classList.remove('on');$('cineCap').style.opacity=0;}if(cineMus)stopCineMusic();return;}
+  if(el.style.display!=='block'){el.style.display='block';requestAnimationFrame(()=>el.classList.add('on'));}
+  let cur=null;for(const L of CINE_LINES)if(t>=L[0]&&t<L[1])cur=L;
+  const cap=$('cineCap');if(cur){if(cap.textContent!==cur[2])cap.textContent=cur[2];cap.style.opacity=1;}else cap.style.opacity=0;
+  if(cur&&!cineSaid.has(cur[0])){cineSaid.add(cur[0]);cineSpeak(cur[2]);}
+  $('cineTitle').classList.toggle('on',t>=CINE_TITLE[0]);
+  if(!cineBoom&&t>=CINE_TITLE[0]){cineBoom=true;if(AMB)distantBang(1.6);vibe(60);}
+}
+const CINE_SHOTS=[[   // plan 1 : de Paris vu du ciel jusqu'au ras du cortège
+  {t:0,  p:[0,24,-78], l:[0,2,-8]},
+  {t:5,  p:[3,14,-58],  l:[0,1.5,-28]},
+  {t:9.6,p:[7.2,3,-46], l:[0,1.6,-30]},
+  {t:14.4,p:[-7.2,2.6,-20],l:[0,1.6,-32]},
+  {t:19.2,p:[-6.5,3.4,-6],l:[1,1.4,-30]}],
+ [                  // plan 2 (coupe) : la ligne des CRS, puis l'épaule du commandant
+  {t:19.2,p:[0,1.1,2],  l:[0,1.6,17]},
+  {t:23.2,p:[4.5,2.2,9.5],l:[0,1.5,17]},
+  {t:26,  p:[1.1,1.8,19.2],l:[0,1.7,10]},
+  {t:CINE_LEN,p:[0.6,2.9,23],l:[0,1.9,0]}]];
+function cineCam(){
+  const t=cineTime(),K=t<CINE_SHOTS[1][0].t?CINE_SHOTS[0]:CINE_SHOTS[1];
+  let i=0;while(i<K.length-2&&t>K[i+1].t)i++;
+  const u0=clamp((t-K[i].t)/(K[i+1].t-K[i].t),0,1),u=u0*u0*(3-2*u0)*.5+u0*.5;
+  const g=(k,f)=>K[clamp(k,0,K.length-1)][f];
+  const P3=[0,0,0],L3=[0,0,0];
+  for(let c=0;c<3;c++){P3[c]=cr(g(i-1,'p')[c],g(i,'p')[c],g(i+1,'p')[c],g(i+2,'p')[c],u);L3[c]=cr(g(i-1,'l')[c],g(i,'l')[c],g(i+1,'l')[c],g(i+2,'l')[c],u);}
+  _a.set(P3[0],P3[1],P3[2]);_b.set(L3[0],L3[1],L3[2]);
+  camera.position.copy(_a);camera.lookAt(_b);sky.position.copy(camera.position);
+  if(!LOW){sun.position.set(18,26,0);sun.target.position.set(0,0,-20);}
+}
 /* ======================= CAMÉRA ======================= */
 const tmpV=new THREE.Vector3(),camT=new THREE.Vector3();
 function updateCamera(dt){
   if(!cmd)return;
+  if(introT>INTRO_LEN){cineCam();return;}
   if(introT>0){introCam(dt);return;}
   if(keys.ArrowLeft)camYaw-=1.6*dt;if(keys.ArrowRight)camYaw+=1.6*dt;
   const ip=0,ie=ip*ip*(3-2*ip),asp=innerWidth/innerHeight,k=(asp<1?1.4:1)*camZoom*(1-.55*ie),d=6.1*k,h=4.7*k*(1-.35*ie),yaw=camYaw+Math.PI*.9*ie;
@@ -3937,6 +4029,10 @@ const ICON={
   gm2l:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>'};
 const svg=k=>'<svg viewBox="0 0 24 24">'+ICON[k]+'</svg>';
+setTimeout(()=>{try{
+  bindBtn($('cineSkip'),cineSkip);
+  bindBtn($('cineMute'),()=>{cineMuted=!cineMuted;try{localStorage.setItem('tlr_cine_mute',cineMuted?'1':'0');if(cineMuted)speechSynthesis.cancel();}catch(e){}$('cineMute').textContent=cineMuted?'🔇':'🔊';});
+}catch(e){}},0);
 function bindBtn(el,down,up){
   el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();el.classList.add('press');down();});
   const rel=()=>{el.classList.remove('press');if(up)up();};
@@ -4156,7 +4252,7 @@ function buildChips(){
 }
 let hudT=0;
 function hud(dt){
-  document.body.classList.toggle('intro',live()&&introT>0);
+  document.body.classList.toggle('intro',live()&&introT>0);cineUI();
   hudT-=dt;if(hudT>0)return;hudT=.1;
   if(IS_TOUCH){$('fsHint').style.display=(canFS&&!fsEl()&&live())?'flex':'none';if(portraitMQ&&portraitMQ.matches&&live()&&!paused){togglePause();autoPaused=true;}}
   bossHud();
