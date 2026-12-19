@@ -2761,6 +2761,15 @@ function updateSoldier(m,dt){
 }
 function updateDecor(a,dt){
   if(a.press){updatePress(a,dt);return;}
+  if(a.march){
+    if(introT>INTRO_LEN&&a.cineZ!==undefined){
+      a.anim=a.kind==='l'?'chant':'walk';a.faceT=0;const d=stepToward(a,a.x+Math.sin(gT*.7+a.phase)*.15,a.cineZ,a.kind==='b'?1.5:1.42,dt);if(d<.15)a.march=false;
+      if(a.swing>0){a.anim='idle';}
+      if(a.rig.flare&&parts.length<PMAX*.6&&Math.random()<dt*7)P(a.x+.45,2.2,a.z,{c:0xe02818,vy:1.1,vx:rand(-.3,.3),life:1.7,s0:.8,s1:3.2,a:.38,spin:.3});
+      return;
+    }
+    a.march=false;
+  }
   if(a.leave){a.anim='walk';a.faceT=Math.PI;a.z-=2.4*dt;a.walk+=2.4*dt;a.moving=true;if(a.z<-54)a.dying=.0001;return;}
   a.cd-=dt;
   if(!a.wt||a.cd<-30){a.wt=[rand(-4.6,4.6)*SW,rand(-38,-22)];a.cd=0;}
@@ -3391,7 +3400,7 @@ function endGame(win,msg){
 }
 function update(dt){
   budget+=CFG.income*dt;
-  gT+=dt;cheerT=Math.max(0,cheerT-dt);{const pi=introT;introT=Math.max(0,introT-dt);if(pi>INTRO_LEN&&introT<=INTRO_LEN)introShout();}ambTick(dt);updatePops(dt);
+  gT+=dt;cheerT=Math.max(0,cheerT-dt);{const pi=introT;introT=Math.max(0,introT-dt);if(introT>INTRO_LEN)cineTick(dt);if(pi>INTRO_LEN&&introT<=INTRO_LEN){cineFinish();introShout();}}ambTick(dt);updatePops(dt);
   if(phase==='prep'){prepT+=dt;}
   else if(phase==='wave'){spawnT-=dt;if(spawnT<=0&&queue.length){makeEnemy(queue.shift());spawnT=queue.length?queue[0].wait:0;}}
   updateSquads(dt);updateUnicorn(dt);updateAgents(dt);updateClouds(dt);updateProjs(dt);updateGrounded(dt);updateFires(dt);updateRings(dt);updateParticles(dt);
@@ -3822,20 +3831,23 @@ let netBoss=null;
 /* ======================= INTRO CINÉMATIQUE (narration) ======================= */
 const CINE_LEN=31;
 const CINE_LINES=[
-  [0.8,4.6,'Paris. Un samedi soir de décembre.'],
-  [5.0,9.4,'Depuis des semaines, la colère gronde dans les rues de la capitale.'],
-  [9.8,14.2,'Ce soir, des milliers de manifestants marchent vers le centre.'],
-  [14.6,18.8,'Parmi eux, des casseurs. Ils sont venus chercher l\'affrontement.'],
-  [19.2,23.0,'Face à eux : la 3e section. Quatre hommes, des boucliers…'],
-  [23.3,25.8,'…et un commandant. Vous.'],
-  [26.0,29.6,'Votre mission : tenir la rue. Coûte que coûte.']];
+  [0.8,4.6,'Paris. Un samedi soir de décembre.',.82,.82],
+  [5.0,9.4,'Depuis des semaines, la colère gronde dans les rues de la capitale.',.9,.86],
+  [9.8,14.2,'Ce soir, des milliers de manifestants marchent vers le centre.',.92,.88],
+  [14.6,18.8,'Parmi eux, des casseurs. Ils sont venus chercher l\'affrontement.',.9,.8],
+  [19.2,23.0,'Face à eux : la 3e section. Quatre hommes, des boucliers…',.88,.84],
+  [23.3,25.8,'…et un commandant. Vous.',.8,.78],
+  [26.0,29.6,'Votre mission : tenir la rue. Coûte que coûte.',.84,.76]];
 const CINE_TITLE=[27.6,31];
 let cineSaid=new Set(),cineMuted=false,cineMus=null,cineBoom=false;
 try{cineMuted=localStorage.getItem('tlr_cine_mute')==='1';}catch(e){}
 function cineTime(){return introT>INTRO_LEN?CINE_LEN-(introT-INTRO_LEN):-1;}
-function cineSpeak(txt){
+function cineSpeak(txt,rate,pitch){
   if(cineMuted||!window.speechSynthesis)return;
-  try{const u=new SpeechSynthesisUtterance(txt.replace(/…/g,'...'));u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=.9;u.pitch=.8;u.volume=1;speechSynthesis.speak(u);}catch(e){}
+  // phrase découpée aux points : de vraies pauses entre les morceaux, ton qui descend en fin de phrase
+  const parts=txt.replace(/…/g,'.').split(/(?<=[.:])\s+/).filter(s=>s.trim());
+  try{parts.forEach((p,i)=>{const u=new SpeechSynthesisUtterance(p);u.lang='fr-FR';if(frVoice)u.voice=frVoice;
+    u.rate=(rate||.9)*(i===parts.length-1?.95:1);u.pitch=(pitch||.85)*(i===parts.length-1?.94:1);u.volume=1;speechSynthesis.speak(u);});}catch(e){}
 }
 function startCineMusic(){
   if(!AC||cineMus)return;
@@ -3857,10 +3869,39 @@ function stopCineMusic(){
 function cineStart(){
   cineSaid=new Set();cineBoom=false;
   try{if(window.speechSynthesis){speechSynthesis.cancel();if(!cineMuted)speechSynthesis.speak(new SpeechSynthesisUtterance(' '));}}catch(e){}  // débloque la voix sur iPhone (dans le geste du joueur)
-  startCineMusic();$('cineMute').textContent=cineMuted?'🔇':'🔊';
+  cineSetup();startCineMusic();$('cineMute').textContent=cineMuted?'🔇':'🔊';
+}
+
+/* --- mise en scène de la cinématique : cortège qui arrive, casseurs, CRS qui prennent la ligne --- */
+let cineEv={};
+function cineSetup(){
+  cineEv={};cineC=-60;
+  for(const a of agents)if(a.side==='d'&&!a.press){a.cineZ=a.z;a.z-=42;a.march=true;a.g.position.set(a.x,0,a.z);}
+  for(const sq of squads){sq.cineAZ=sq.az;sq.az=LINE_Z+9.5;}
+  for(const m of agents)if(m.side==='f'&&m.squad){m.z=LINE_Z+9.5+rand(-.8,.8);m.x=clamp(m.x,-4,4);m.g.position.set(m.x,0,m.z);}
+  if(cmd){cmd.x=0;cmd.z=LINE_Z+7.5;cmd.face=cmd.faceT=Math.PI;cmd.g.position.set(cmd.x,0,cmd.z);}
+}
+function cineFinish(){
+  for(const sq of squads)if(sq.cineAZ!==undefined){sq.az=sq.cineAZ;delete sq.cineAZ;}
+  for(const a of agents)if(a.march)a.march=false;
+}
+function cineThrow(i,kind,tx,tz){
+  const bs=agents.filter(a=>a.side==='d'&&a.kind==='b'&&!a.dying).sort((p,q)=>q.z-p.z),e=bs[i%Math.max(1,bs.length)];if(!e)return;
+  const x=tx===null?e.x+rand(-1,1):tx,z=e.z+tz;faceTo(e,x,z);e.face=e.faceT;e.swing=.35;
+  throwObj(e,{x,z,hp:0,dying:1},kind,0);
+}
+function cineTick(dt){
+  const t=cineTime();if(t<0)return;
+  if(t>=14.9&&!cineEv.a){cineEv.a=1;cineThrow(0,'molotov',null,7);}
+  if(t>=16.3&&!cineEv.b){cineEv.b=1;cineThrow(1,'pave',9.2,2.5);}
+  if(t>=17.4&&!cineEv.c){cineEv.c=1;cineThrow(2,'bottle',-9.2,3);}
+  if(t>=18.2&&!cineEv.d){cineEv.d=1;cineThrow(3,'molotov',null,6);}
+  if(t>=19.5&&!cineEv.crs){cineEv.crs=1;for(const sq of squads)if(sq.cineAZ!==undefined){sq.az=sq.cineAZ;delete sq.cineAZ;}vibe(30);}
+  if(t>=21.6&&!cineEv.sh){cineEv.sh=1;try{SND.shield(0,LINE_Z);setTimeout(()=>SND.shield(1,LINE_Z),180);}catch(e){}}
+  if(t>=21&&cmd){stepToward(cmd,0,15.5,1.45,dt);cmd.faceT=Math.PI;}
 }
 function cineSkip(){
-  if(introT>INTRO_LEN){introT=INTRO_LEN+.001;try{speechSynthesis.cancel();}catch(e){}stopCineMusic();}
+  if(introT>INTRO_LEN){introT=INTRO_LEN+.001;try{speechSynthesis.cancel();}catch(e){}stopCineMusic();cineFinish();if(cmd){cmd.x=0;cmd.z=15.5;}}
 }
 function cineUI(){
   const el=$('cine'),t=live()?cineTime():-1;
@@ -3868,26 +3909,29 @@ function cineUI(){
   if(el.style.display!=='block'){el.style.display='block';requestAnimationFrame(()=>el.classList.add('on'));}
   let cur=null;for(const L of CINE_LINES)if(t>=L[0]&&t<L[1])cur=L;
   const cap=$('cineCap');if(cur){if(cap.textContent!==cur[2])cap.textContent=cur[2];cap.style.opacity=1;}else cap.style.opacity=0;
-  if(cur&&!cineSaid.has(cur[0])){cineSaid.add(cur[0]);cineSpeak(cur[2]);}
+  if(cur&&!cineSaid.has(cur[0])){cineSaid.add(cur[0]);cineSpeak(cur[2],cur[3],cur[4]);}
   $('cineTitle').classList.toggle('on',t>=CINE_TITLE[0]);
   if(!cineBoom&&t>=CINE_TITLE[0]){cineBoom=true;if(AMB)distantBang(1.6);vibe(60);}
 }
-const CINE_SHOTS=[[   // plan 1 : de Paris vu du ciel jusqu'au ras du cortège
-  {t:0,  p:[0,24,-78], l:[0,2,-8]},
-  {t:5,  p:[3,14,-58],  l:[0,1.5,-28]},
-  {t:9.6,p:[7.2,3,-46], l:[0,1.6,-30]},
-  {t:14.4,p:[-7.2,2.6,-20],l:[0,1.6,-32]},
-  {t:19.2,p:[-6.5,3.4,-6],l:[1,1.4,-30]}],
- [                  // plan 2 (coupe) : la ligne des CRS, puis l'épaule du commandant
-  {t:19.2,p:[0,1.1,2],  l:[0,1.6,17]},
-  {t:23.2,p:[4.5,2.2,9.5],l:[0,1.5,17]},
-  {t:26,  p:[1.1,1.8,19.2],l:[0,1.7,10]},
-  {t:CINE_LEN,p:[0.6,2.9,23],l:[0,1.9,0]}]];
+const CINE_SHOTS=[[   // plan 1 : le cortège qui descend la rue (positions relatives à la tête du cortège C)
+  {t:0,  p:[0,30,42],  l:[0,1,0],  r:'c'},
+  {t:5,  p:[4.5,13,20],l:[0,1.5,-2],r:'c'},
+  {t:9.6,p:[7.2,2.7,5],l:[0,1.6,-4],r:'c'},
+  {t:14.4,p:[-4.6,2.2,4],l:[0,1.6,-3],r:'c'},
+  {t:19.2,p:[-5.5,3.4,11],l:[0,1.3,0],r:'c'}],
+ [                  // plan 2 (coupe) : les CRS courent prendre la ligne, puis le commandant s'avance
+  {t:19.2,p:[0,1.15,10.5],l:[0,1.5,26]},
+  {t:23.2,p:[3.8,1.9,12.5],l:[0,1.4,20]},
+  {t:26,  p:[1.1,1.8,3.2],l:[0,1.7,-6],r:'m'},
+  {t:CINE_LEN,p:[.6,2.9,7.5],l:[0,1.9,-16],r:'m'}]];
+let cineC=-60;
+function cineCrowdZ(){let s=0,n=0;for(const a of agents)if(a.side==='d'&&!a.press&&!a.dying){s+=a.z;n++;}return n?s/n:-40;}
 function cineCam(){
   const t=cineTime(),K=t<CINE_SHOTS[1][0].t?CINE_SHOTS[0]:CINE_SHOTS[1];
+  const cz=cineCrowdZ();cineC+=(cz-cineC)*(Math.abs(cz-cineC)>15?1:.08);
   let i=0;while(i<K.length-2&&t>K[i+1].t)i++;
   const u0=clamp((t-K[i].t)/(K[i+1].t-K[i].t),0,1),u=u0*u0*(3-2*u0)*.5+u0*.5;
-  const g=(k,f)=>K[clamp(k,0,K.length-1)][f];
+  const g=(k,f)=>{const e=K[clamp(k,0,K.length-1)],v=e[f].slice();if(e.r==='c')v[2]+=cineC;else if(e.r==='m'&&cmd){v[0]+=cmd.x;v[2]+=cmd.z;}return v;};
   const P3=[0,0,0],L3=[0,0,0];
   for(let c=0;c<3;c++){P3[c]=cr(g(i-1,'p')[c],g(i,'p')[c],g(i+1,'p')[c],g(i+2,'p')[c],u);L3[c]=cr(g(i-1,'l')[c],g(i,'l')[c],g(i+1,'l')[c],g(i+2,'l')[c],u);}
   _a.set(P3[0],P3[1],P3[2]);_b.set(L3[0],L3[1],L3[2]);
