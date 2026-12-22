@@ -449,8 +449,7 @@ const SOLDIER={
   gat:{name:'GAT',hp:85,r:.45,w:2},
   interv:{name:'Intervenant',hp:100,r:.42,w:2,dmg:13,rate:.65,reach:1.5}};
 const SQUADS=[
-  {name:'SECTION 3',type:'shield',n:2,start:{shield:0,interv:2},max:8,color:0x4aa3ff,x:0,z:9,fo:[0,4],unlock:0,pairs:true,hpMul:1.35,spdMul:.8,hunt:3.2,trait:'Robuste · lente'},
-  {name:'SECTION 1',type:'shield',n:0,max:8,color:0x4cc38a,x:2.6,z:9,fo:[2.6,4],unlock:-1,pairs:true,hpMul:.8,spdMul:1.25,hunt:9,huntB:true,trait:'Rapide · interpelle les casseurs'},
+  {name:'SECTION 1',type:'shield',n:2,start:{shield:0,interv:2},max:8,color:0x4cc38a,x:0,z:9,fo:[0,4],unlock:0,pairs:true,hpMul:.8,spdMul:1.25,hunt:9,huntB:true,trait:'Rapide · interpelle les casseurs'},
   {name:'GAT',type:'gat',n:3,color:0xa3e05a,x:-2.6,z:15.2,fo:[-2.6,8],unlock:-1,cost:220,from:2},
   {name:'CANON À EAU',type:'water',n:1,color:0xc77dff,x:0,z:12,fo:[0,10.5],unlock:5}];
 if(SW>1)for(const d of SQUADS){d.x*=SW;if(d.fo)d.fo=[d.fo[0]*SW,d.fo[1]];}
@@ -3273,7 +3272,7 @@ function textSprite(text,color){
 }
 const hex=c=>'#'+c.toString(16).padStart(6,'0');
 // coop : chaque joueur a sa section (hôte = Section 3, invité = Section 1) ; GAT et canon à eau restent communs
-const COOP_OWN={'SECTION 3':'h','SECTION 1':'g'};let MEo=null;
+const COOP_OWN={'SECTION 1':'h'};let MEo=null;
 const ME=()=>MEo||(NET.guest?'g':'h'),mine=s=>!COOP||!s.owner||s.owner===ME();
 const selected=()=>squads.filter(s=>s.sel&&mine(s));
 const selectOnly=i=>squads.forEach((s,k)=>{s.sel=(k===i);});
@@ -3553,7 +3552,7 @@ function buy(id){
   budget-=d.cost;addSquad(d,true);buildChips();banner('GAT en route',1400);SND.coin();renderShop();return true;
 }
 // recrutement agent par agent : bouclier ou intervenant, dans la section choisie
-let shopSec='SECTION 3';
+let shopSec='SECTION 1';
 function recruit(it,secName){
   const def=SQUADS.find(x=>x.name===secName);if(!def)return false;
   let sq=squads.find(s=>s.def===def);
@@ -4460,7 +4459,7 @@ function loop(){
 const WHEEL=[
   {t:'IJAT',s:'+90 € de budget',good:1,f:()=>{budget+=90;}},
   {t:'Réforme LOPMI',l:'LOPMI',s:'−60 € de budget',good:0,f:()=>{budget=Math.max(0,budget-60);}},
-  {t:'Réveil de collègue',l:'Réveil',s:'Un collègue se réveille dans le VR et vient vous prêter assistance (+1 agent bouclier)',good:1,f:()=>{if(!recruit({role:'shield',cost:0},'SECTION 3')){budget+=70;return 'Section pleine : +70 €';}}},
+  {t:'Réveil de collègue',l:'Réveil',s:'Un collègue se réveille dans le VR et vient vous prêter assistance (+1 agent bouclier)',good:1,f:()=>{if(!recruit({role:'shield',cost:0},'SECTION 1')){budget+=70;return 'Section pleine : +70 €';}}},
   {t:'Gauchos enragés',l:'Gauchos',s:'+30 % de manifestants à la prochaine vague',good:0,f:()=>{if(curScen){for(const g of curScen.g){g.n=Math.round(g.n*1.3);g.agit=Math.min(1.1,g.agit+.15);}curScen.threat=Math.min(5,curScen.threat+1);}}},
   {t:'Moyens restreints',l:'Moyens',s:'+3 grenades lacrymogènes',good:1,f:()=>{gren.lacry+=3;}},
   {t:'Fatigue',s:'Tes CRS tombent à 60 % de PV',good:0,f:()=>{for(const s of squads)for(const m of s.members)m.hp=Math.min(m.hp,m.max*.6);}},
@@ -4865,7 +4864,7 @@ function edBuild(){
     close:()=>{p.style.display='none';},
     money:()=>{budget+=1000;},gren:()=>{gren.lacry+=10;gren.gmd+=10;gren.gm2l+=10;},
     heal:()=>{for(const a of agents)if(a.side==='f'&&!a.dying)a.hp=a.max;},ten:()=>{tension=0;},
-    sh:()=>recruit({role:'shield',cost:0},'SECTION 3'),iv:()=>recruit({role:'interv',cost:0},'SECTION 3'),
+    sh:()=>recruit({role:'shield',cost:0},'SECTION 1'),iv:()=>recruit({role:'interv',cost:0},'SECTION 1'),
     god:b=>{EDIT.god=!EDIT.god;b.textContent='Invincible : '+(EDIT.god?'oui':'non');b.classList.toggle('on',EDIT.god);},
     uni:()=>{if(phase==='wave'&&!unicorn)spawnUnicorn();else banner('Licorne : pendant une vague',1000);},
     next:()=>{if(phase==='prep'){if(wheelOpen)closeWheel();if(shopOpen)closeShop();launchWave();}},
