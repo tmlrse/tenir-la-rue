@@ -321,9 +321,9 @@ body.m3d #hud,body.m3d #actions,body.m3d #joyZone,body.m3d #squadCol,body.m3d #f
 @media (max-width:900px){#stats .mini{display:none}}
 #actions .rb{font-size:8px!important}
 #actions .sb:not(.show){opacity:0!important;pointer-events:none!important}
-#intel{position:fixed;bottom:calc(12px + var(--sab,0px));left:50%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:3px;padding:8px 18px;border-radius:16px;background:rgba(13,19,33,.84);border:1px solid rgba(255,255,255,.12);color:#fff;text-align:center;pointer-events:none;max-width:min(440px,50vw);z-index:5}
+#intel{position:fixed;top:calc(64px + var(--sat,0px));left:50%;transform:translateX(-50%);display:none;flex-direction:row;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;background:rgba(13,19,33,.72);border:1px solid rgba(255,255,255,.1);color:#fff;white-space:nowrap;pointer-events:none;max-width:min(520px,60vw);overflow:hidden;z-index:5}
 #intel .k{font:600 9.5px/1 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#f5c51e}
-#intel .n{font:400 21px/1 'Bebas Neue',sans-serif;letter-spacing:.06em}
+#intel .n{font:400 15px/1 'Bebas Neue',sans-serif;letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis}
 #intel .t{font:500 11.5px/1.3 Inter,system-ui,sans-serif;color:#cfd6e4}
 #intel .th{letter-spacing:2px;color:#ff5a4a;font-size:11px}
 body.m3d #intel{display:none!important}
@@ -346,7 +346,7 @@ body.m3d #intel{display:none!important}
 #bossBar b{font:400 19px/1 'Bebas Neue',sans-serif;letter-spacing:.05em;white-space:nowrap}
 #bossBar .t{width:min(26vw,200px);height:8px;border-radius:9px;background:rgba(255,255,255,.12);overflow:hidden}#bossBar .f{height:100%;background:linear-gradient(90deg,#ff3b30,#ff8a5a);border-radius:9px;transition:width .2s}
 body.m3d #bossBar{display:none!important}
-#intel .bs{font:600 11px/1.3 Inter,system-ui,sans-serif;color:#ff8a7a}
+#intel .bs{font:600 10px/1 Inter,system-ui,sans-serif;color:#ff8a7a;overflow:hidden;text-overflow:ellipsis}#intel .t{display:none}
 #edTog{position:fixed;left:calc(10px + var(--sal,0px));bottom:calc(10px + var(--sab,0px));z-index:30;padding:9px 13px;border-radius:999px;border:1px solid rgba(245,197,30,.5);background:rgba(13,19,33,.9);color:#f5c51e;font:800 14px Inter,system-ui,sans-serif}
 #edPanel{position:fixed;left:calc(10px + var(--sal,0px));bottom:calc(54px + var(--sab,0px));z-index:31;display:none;flex-direction:column;gap:8px;padding:10px 12px;border-radius:16px;background:rgba(13,19,33,.95);border:1px solid rgba(245,197,30,.35);color:#fff;max-height:calc(100% - 80px);overflow:auto;width:min(330px,60vw);font:600 11px Inter,system-ui,sans-serif}
 #edPanel .eh{display:flex;justify-content:space-between;align-items:center;color:#f5c51e;font:800 11px Inter,system-ui,sans-serif;letter-spacing:.14em}
@@ -4682,7 +4682,7 @@ function hud(dt){
   {const ws=squads.find(s=>s.type==='water');$('watM').style.display=ws?'':'none';$('watFill').style.width=water+'%';}
   $('status').textContent=phase==='prep'?'Préparation · lance la vague quand tu es prêt':phase==='wave'?'Ennemis : '+(agents.filter(a=>a.side==='e'&&!a.dying).length+queue.length):'';
   {const it=$('intel'),show=phase==='prep'&&live()&&introT<=0&&!shopOpen&&!wheelOpen&&curScen;it.style.display=show?'flex':'none';
-   if(show&&it.dataset.w!=String(curScen.w)){it.dataset.w=curScen.w;it.innerHTML='<span class="k">Renseignement · vague '+curScen.w+' <span class="th">'+'●'.repeat(curScen.threat)+'<span style="opacity:.25">'+'●'.repeat(5-curScen.threat)+'</span></span></span><span class="n">'+(curScen.tn?curScen.tn+' · ':'')+curScen.n+'</span><span class="t">'+curScen.tip+'</span>'+(curScen.boss?'<span class="bs">Boss : '+curScen.boss+' — '+(curScen.bd||'')+'</span>':'');}}
+   if(show&&it.dataset.w!=String(curScen.w)){it.dataset.w=curScen.w;it.innerHTML='<span class="k">Vague '+curScen.w+' <span class="th">'+'●'.repeat(curScen.threat)+'<span style="opacity:.25">'+'●'.repeat(5-curScen.threat)+'</span></span></span><span class="n">'+(curScen.tn?curScen.tn+' · ':'')+curScen.n+'</span><span class="t">'+curScen.tip+'</span>'+(curScen.boss?'<span class="bs">Boss : '+curScen.boss+'</span>':'');}}
   {const wb=$('waveBtn'),canWave=phase==='prep'&&introT<=0&&!shopOpen&&!wheelOpen;wb.style.display=canWave?'flex':'none';wb.innerHTML=svg('play')+'Vague '+(wave+1);
    const near=nearArmory();$('shopBtn').style.display=near&&!shopOpen&&live()?'flex':'none';
    {const sf=selected().find(s=>s.type==='shield')||squads.find(s=>s.type==='shield');for(const f of['line','rangs','column','wedge','tortue','cercle']){const b=$('b-f-'+f);if(b)b.classList.toggle('cur',!!sf&&sf.form===f);}}
