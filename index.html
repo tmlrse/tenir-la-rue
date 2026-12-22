@@ -2468,11 +2468,18 @@ function makeRig(d,OPT){OPT=OPT||{};
     const off=FIST.C.clone().sub(G).sub(RP[iH]);
     qi.copy(RQ[iH]).invert();m.quaternion.copy(qi).multiply(Q);m.position.copy(off).applyQuaternion(qi);rig.bones[iH].add(m);
   }
-  function baton(rig){
-    if(typeof TONFA!=='undefined'){tonfa(rig);return;}
-    const m=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.55,6),stdMat({color:0x0c0c0e}));m.castShadow=false;
-    const dir=new THREE.Vector3(0,-.7,.7).normalize();attach(rig,'RightHand',m,dir,dir.clone().multiplyScalar(.125));
+  // bâton droit (matraque) tenu dans le poing, le long de l'axe de prise
+  let batMat=null,gripMat=null;
+  function stick(rig,bone,C,ax){
+    if(!batMat){batMat=stdMat({color:0x141418,roughness:.45,metalness:.15});gripMat=stdMat({color:0x050506,roughness:.9});}
+    const g=new THREE.Group(),L=.6,back=.1;
+    const s=new THREE.Mesh(new THREE.CylinderGeometry(.016,.019,L,8),batMat);s.position.y=L/2-back;g.add(s);
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(.021,.021,.13,8),gripMat);w.position.y=-back+.065;g.add(w);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(.024,.024,.02,8),gripMat);cap.position.y=-back;g.add(cap);
+    g.traverse(o=>{o.castShadow=false;});
+    attach(rig,bone,g,ax,C.clone().sub(RP[BI[bone]]));
   }
+  function baton(rig){stick(rig,'RightHand',FIST.C,FIST.a.clone().normalize().negate());}
   function armband(rig){
     const i=BI.LeftArm,j=BI.LeftForeArm,u=RP[j].clone().sub(RP[i]).normalize();
     const m=new THREE.Mesh(new THREE.CylinderGeometry(.105,.105,.07,8),stdMat({color:0xff6a00,emissive:0x802a00,emissiveIntensity:.6}));
@@ -2512,16 +2519,10 @@ function makeRig(d,OPT){OPT=OPT||{};
     back.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI));
   }
   // deuxième tonfa (main gauche, symétrique du droit)
-  function tonfaL(rig){
-    if(typeof TONFA==='undefined')return;
-    const m=tonfaMesh(),S=.6/(TONFA.bmax[0]-TONFA.bmin[0]);m.scale.setScalar(S);
-    const iF=BI.LeftForeArm,iH=BI.LeftHand,f=RP[iH].clone().sub(RP[iF]).normalize();
-    const fa=FIST.a.clone();fa.x=-fa.x;const Z=fa.negate(),X=f.clone().addScaledVector(Z,-f.dot(Z)).normalize().negate(),Y=new THREE.Vector3().crossVectors(Z,X);
-    const Q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z));
-    const G=new THREE.Vector3(-.26,0,.08).multiplyScalar(S).applyQuaternion(Q);
-    const C=FIST.C.clone();C.x=-C.x;const off=C.sub(G).sub(RP[iH]);
-    qi.copy(RQ[iH]).invert();m.quaternion.copy(qi).multiply(Q);m.position.copy(off).applyQuaternion(qi);rig.bones[iH].add(m);
+  function tonfaL(rig){   // main gauche : même bâton, en miroir
+    const C=FIST.C.clone();C.x=-C.x;const ax=FIST.a.clone().normalize().negate();ax.x=-ax.x;stick(rig,'LeftHand',C,ax);
   }
+
   // tête de licorne posée sur le casque : museau, corne dorée, oreilles, crinière arc-en-ciel
   function unicornHead(rig){
     const g=new THREE.Group(),S=(geo,col,x,y,z,sx,sy,sz,em)=>{const m=new THREE.Mesh(geo,stdMat({color:col,roughness:.6,emissive:em||0,emissiveIntensity:em?.5:0}));m.position.set(x,y,z);m.scale.set(sx||1,sy||1,sz||1);g.add(m);return m;};
