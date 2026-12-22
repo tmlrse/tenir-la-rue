@@ -2632,7 +2632,7 @@ function makeSoldier(sq,x,z,role){
 function makeEnemy(t,o){
   if(typeof t==='object'){o=t;t=o.t;}
   const R0=o&&o.rt!=null?RT[o.rt]:(CUR_RT||RT[0]),inF=!!CUR_RT,sx0=STREET_X,sz0=SPAWN_Z;STREET_X=rtLim(R0,R0.z0+2);SPAWN_Z=R0.z0;
-  const d=ENEMY[t],hpMul=(1+CFG.hpGrowth*(wave-1))*(wave<=2?.85:wave===3?.95:1.05);
+  const d=ENEMY[t],hpMul=(1+CFG.hpGrowth*(wave-1))*(wave<=2?1:wave===3?1.05:1.1);
   if(o&&o.x!==undefined){if(o.g!==grpId){grpId=o.g;}grpX=o.x;grpLeft=0;}
   else{if(grpLeft<=0){grpLeft=(3+Math.random()*4)|0;grpX=rand(-3.8,3.8)*SW;grpId++;}grpLeft--;}
   const a=newAgent({side:'e',kind:t,bk:t,build:t==='p'?buildProtester:t==='b'?buildBloc:buildLeader,x:clamp(grpX+rand(-1.3,1.3),-STREET_X+.3,STREET_X-.3),z:SPAWN_Z-rand(0,3),hp:d.hp*hpMul,r:d.r,w:d.w,
@@ -3490,7 +3490,7 @@ function planWave(w){
   const sc=SCEN[i](side);sc.w=w;sc.cyc=cyc;
   // montée en puissance : effectifs ×(1 + 13 %/vague), agitation et casseurs en plus à chaque cycle
   const k=1+(w-1)*.13;
-  for(const g of sc.g){g.x*=SW;g.n=Math.max(2,Math.round(g.n*k*(COOP?1.6:1)));g.b+=Math.floor(cyc*1.5+(w>=4?(w-2)*.25:0));g.agit=Math.min(1.1,g.agit+cyc*.15);}
+  for(const g of sc.g){g.x*=SW;g.n=Math.max(3,Math.round(g.n*k*1.7*(COOP?1.6:1)));g.b+=1+(w>=3?1:0)+Math.floor(cyc*1.5+(w>=4?(w-2)*.25:0));g.agit=Math.min(1.1,g.agit+.12+cyc*.15);}   // section complète dès le départ : cortèges renforcés
   if(w%5===0&&!sc.g.some(g=>g.l))sc.g[Math.floor(sc.g.length/2)].l=1;
   if(w>=10&&w%5===0)sc.g[sc.g.length-1].l=1;
   const ti=themeOf(w),T=THEMES[ti];sc.theme=ti;sc.tn=T.ic+' '+T.n;const B=BOSSES.find(b=>b.id===T.boss);sc.boss=B.n;sc.bd=B.d;
