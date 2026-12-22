@@ -1828,7 +1828,7 @@ function heliSound(){
   return HELI.snd;
 }
 function updateHeli(dt){
-  const H=HELI,t=Date.now()/1000,on=live();
+  const H=HELI,t=Date.now()/1000,on=false;   // hélicoptère retiré
   H.g.visible=H.beam.visible=H.pool.visible=on;
   const snd=heliSound();
   if(!on){if(snd)snd.gain.setTargetAtTime(0,AC.currentTime,.3);return;}
@@ -2799,6 +2799,7 @@ function updateSoldier(m,dt){
   if(gatOff&&sq.type==='gat'){stepToward(m,sq.def.x+(sq.members.indexOf(m)-1)*.9,LINE_Z+9,1.6,dt);m.faceT=Math.PI;return;}   // lendemain de RD : le GAT reste au fourgon
   if(sq.def.pairs)[lx,lz]=pairSlot(sq,m);else{const i=sq.members.indexOf(m);[lx,lz]=slotLocal(sq,i,sq.members.length);}
   [lx,lz]=rotS(sq.fa===undefined?Math.PI:sq.fa,lx,lz);const BK=fdir((sq.fa===undefined?Math.PI:sq.fa)+Math.PI);
+  if(m.solo){lx=m.solo.x-sq.ax;lz=m.solo.z-sq.az;}
   const sm=sq.def.spdMul||1;
   if(sq.type!=='shield'){if(stepToward(m,sq.ax+lx,sq.az+lz,m.kind==='water'?2.6:3.4,dt)<.1)threatDir(m);return;}
   if(m.role==='interv'){updateInterv(m,sq,sq.ax+lx,sq.az+lz,dt,sm);return;}
@@ -3329,8 +3330,16 @@ const hex=c=>'#'+c.toString(16).padStart(6,'0');
 const COOP_OWN={'SECTION':'h'};let MEo=null;
 const ME=()=>MEo||(NET.guest?'g':'h'),mine=s=>!COOP||!s.owner||s.owner===ME();
 const selected=()=>squads.filter(s=>s.sel&&mine(s));
-const selectOnly=i=>squads.forEach((s,k)=>{s.sel=(k===i);});
-const selectAll=()=>squads.forEach(s=>{s.sel=mine(s);});
+const SELM=new Set();   // CRS sélectionnés un par un
+const selectOnly=i=>{SELM.clear();squads.forEach((s,k)=>{s.sel=(k===i);});};
+const selectAll=()=>{SELM.clear();squads.forEach(s=>{s.sel=mine(s);});};
+function selectMan(m,add){if(!add)SELM.clear();if(SELM.has(m)&&add)SELM.delete(m);else SELM.add(m);squads.forEach(s=>{s.sel=false;});beep(700,.04);
+  banner(SELM.size===1?'CRS sélectionné · touchez le sol pour l\'envoyer':SELM.size+' CRS sélectionnés',1100);}
+const SELR=[];window.__selMan=i=>selectMan(squads[0].members[i]);window.__orderMove=(x,z)=>orderMove(x,z);
+function selRings(){let k=0;for(const m of [...SELM]){if(m.dying||!m.squad||!m.squad.members.includes(m)){SELM.delete(m);continue;}
+    let r=SELR[k];if(!r){r=new THREE.Mesh(new THREE.RingGeometry(.42,.56,28),new THREE.MeshBasicMaterial({color:0xffd166,transparent:true,opacity:.95,depthWrite:false}));r.rotation.x=-Math.PI/2;scene.add(r);SELR.push(r);}
+    r.visible=true;r.position.set(m.x,.06,m.z);r.scale.setScalar(1+.08*Math.sin(Date.now()/160));k++;}
+  for(;k<SELR.length;k++)SELR[k].visible=false;}
 function createSquads(){for(const def of SQUADS)if(!def.unlock)addSquad(def);}
 function addSquad(def,arrive){
   {
@@ -3374,9 +3383,10 @@ function updateSquads(dt){
     sq.flag.material.color.setHex(sq.order==='charge'?0xff4444:sq.color);
   }
 }
-function orderHold(){for(const s of selected()){s.order='hold';s.tx=s.ax;s.tz=s.az;}beep(400,.05);}
-function orderFollow(){for(const s of selected()){s.order='follow';s.lead=cmd;}beep(450,.05);}
-function orderCover(){for(const s of selected())if(s.type==='shield'){s.order='cover';s.lead=cmd;}beep(480,.05);banner('Couverture du commandant',800);}
+const unsolo=L=>{for(const s of L)for(const m of s.members)m.solo=null;};
+function orderHold(){if(SELM.size){for(const m of SELM)m.solo={x:m.x,z:m.z};beep(400,.05);return;}unsolo(selected());for(const s of selected()){s.order='hold';s.tx=s.ax;s.tz=s.az;}beep(400,.05);}
+function orderFollow(){if(SELM.size){for(const m of SELM)m.solo=null;}unsolo(selected());for(const s of selected()){s.order='follow';s.lead=cmd;}beep(450,.05);}
+function orderCover(){unsolo(selected());for(const s of selected())if(s.type==='shield'){s.order='cover';s.lead=cmd;}beep(480,.05);banner('Couverture du commandant',800);}
 function interpel(){
   if(!cmd||cmd.dying)return;let best=null,bd=1.9;
   for(const e of agents){if(e.side!=='e'||e.dying||!e.marked)continue;if(!(e.down>0||e.stun>0||e.hp<e.max*.35))continue;const d=Math.hypot(e.x-cmd.x,e.z-cmd.z);if(d<bd){bd=d;best=e;}}
@@ -3390,7 +3400,9 @@ function groupTargets(list,x,z){
   return list.map(s=>[x+(s.ax-cx),z+(s.az-cz)]);
 }
 function orderMove(x,z){
+  if(SELM.size){const L=[...SELM];L.forEach((m,i)=>{const a=i/L.length*Math.PI*2,r=L.length>1?.9:0,w=walkFix(x+Math.cos(a)*r,z+Math.sin(a)*r,.5);m.solo={x:w[0],z:w[1]};});pingRing(x,z,0xffd166);beep(500,.06);return;}
   const list=selected().filter(s=>s.members.length);if(!list.length)return;
+  for(const s of list)for(const m of s.members)m.solo=null;
   const t=groupTargets(list,x,z);list.forEach((s,i)=>{const w=walkFix(t[i][0],t[i][1],1.2);s.order='move';s.tx=w[0];s.tz=w[1];});
   pingRing(x,z,0xffd166);beep(500,.06);
 }
@@ -4379,7 +4391,7 @@ function tap(x,y,btn){
     let best=null,bd=1.0;
     for(const a of agents){if(a.side!=='f'||a===cmd||a.dying)continue;const d=Math.hypot(a.x-cur.x,a.z-cur.z);if(d<bd){bd=d;best=a;}}
     const sel=selected();
-    if(best&&!(sel.length===1&&sel[0]===best.squad)){selectOnly(squads.indexOf(best.squad));beep(600,.04);return;}
+    if(best&&mine(best.squad)){if(SELM.size===1&&SELM.has(best)&&!(keys.ShiftLeft||keys.ControlLeft)){selectOnly(squads.indexOf(best.squad));banner('Toute la section',900);beep(600,.04);return;}selectMan(best,!!(keys.ShiftLeft||keys.ControlLeft||keys.ShiftRight));return;}
   }
   orderMove(cur.x,cur.z);
 }
@@ -4747,7 +4759,7 @@ function loop(){
   requestAnimationFrame(loop);fitView();   // suit la rotation de l'écran même quand Safari donne une taille en retard
   const dt=Math.min(clock.getDelta(),.05);
   if(live()&&!paused){const sp=GAME_SPEED*(EDIT.on?EDIT.speed:1),n=Math.max(1,Math.ceil(sp/1.5));for(let i=0;i<timeScale;i++)for(let k=0;k<n;k++)update(dt*sp/n);}
-  ambientFx(dt);updateAim();updateMini(dt);SND.ambient(dt,MS&&MS.on&&!live()?.9:phase==='wave'?.3+tension/100*.7:phase==='prep'?.12:0,MS&&MS.on);updateHeli(paused?0:dt);if(!paused)updateRain(dt);if(!live()||paused)updateParticles(paused?0:dt);
+  ambientFx(dt);updateAim();updateMini(dt);selRings();SND.ambient(dt,MS&&MS.on&&!live()?.9:phase==='wave'?.3+tension/100*.7:phase==='prep'?.12:0,MS&&MS.on);updateHeli(paused?0:dt);if(!paused)updateRain(dt);if(!live()||paused)updateParticles(paused?0:dt);
   if(MS&&MS.on&&!live())menuUpdate(dt);else if(cmd&&live())updateCamera(dt);else if(phase==='menu'||phase==='over'||phase==='win'){camYaw+=dt*.08;camera.position.set(Math.sin(camYaw)*30,12,Math.cos(camYaw)*10+16);camera.lookAt(0,2,0);sky.position.copy(camera.position);}
   if(phase!=='menu')hud(dt);
   if(window.__cam){camera.position.set(...window.__cam[0]);camera.lookAt(...window.__cam[1]);}renderer.render(scene,camera);
